@@ -10,11 +10,11 @@ import {
 } from "../Utils/recordSources";
 
 const UCHICAGO = "https://paperstack.uchicago.edu";
-const DUKE = "https://qresp.hybrid3.duke.edu";
+const PARTNER = "https://qresp.partner.example.org";
 
 const NAMES = buildServerNames([
   { qresp_server_url: UCHICAGO, qresp_server_name: "UChicago" },
-  { qresp_server_url: DUKE, qresp_server_name: "Duke" },
+  { qresp_server_url: PARTNER, qresp_server_name: "Partner" },
 ]);
 
 const record = (id, overrides = {}) => ({
@@ -31,30 +31,30 @@ const record = (id, overrides = {}) => ({
 describe("one list across two repositories", () => {
   it("labels each record with the node that published it", () => {
     const rows = mergeRecordsByServer(
-      { [UCHICAGO]: [record("a")], [DUKE]: [record("b")] },
+      { [UCHICAGO]: [record("a")], [PARTNER]: [record("b")] },
       NAMES,
-      [UCHICAGO, DUKE]
+      [UCHICAGO, PARTNER]
     );
     expect(rows).toHaveLength(2);
     expect(rows[0].paper._Search__sources).toEqual([
       { server: UCHICAGO, label: "UChicago" },
     ]);
     expect(rows[1].paper._Search__sources).toEqual([
-      { server: DUKE, label: "Duke" },
+      { server: PARTNER, label: "Partner" },
     ]);
   });
 
   it("shows a record copied onto both nodes once, with both tags", () => {
     const shared = record("shared");
     const rows = mergeRecordsByServer(
-      { [UCHICAGO]: [shared], [DUKE]: [{ ...shared }] },
+      { [UCHICAGO]: [shared], [PARTNER]: [{ ...shared }] },
       NAMES,
-      [UCHICAGO, DUKE]
+      [UCHICAGO, PARTNER]
     );
     expect(rows).toHaveLength(1);
     expect(rows[0].paper._Search__sources.map((s) => s.label)).toEqual([
       "UChicago",
-      "Duke",
+      "Partner",
     ]);
   });
 
@@ -64,12 +64,12 @@ describe("one list across two repositories", () => {
     const rows = mergeRecordsByServer(
       {
         [UCHICAGO]: [record("a", { _Search__doi: "10.1000/Shared" })],
-        [DUKE]: [
+        [PARTNER]: [
           record("b", { _Search__doi: "https://doi.org/10.1000/shared" }),
         ],
       },
       NAMES,
-      [UCHICAGO, DUKE]
+      [UCHICAGO, PARTNER]
     );
     expect(rows).toHaveLength(2);
     expect(rows.map((row) => row.paper._Search__id)).toEqual(["a", "b"]);
@@ -93,10 +93,10 @@ describe("one list across two repositories", () => {
     const rows = mergeRecordsByServer(
       {
         [UCHICAGO]: [record("a", { _Search__id: "" })],
-        [DUKE]: [record("b", { _Search__id: "" })],
+        [PARTNER]: [record("b", { _Search__id: "" })],
       },
       NAMES,
-      [UCHICAGO, DUKE]
+      [UCHICAGO, PARTNER]
     );
     expect(rows).toHaveLength(2);
     expect(recordIdentity({ _Search__id: "" })).toBe("");
@@ -106,16 +106,16 @@ describe("one list across two repositories", () => {
     // A record's id resolves only on its own server.
     const shared = record("shared");
     const rows = mergeRecordsByServer(
-      { [DUKE]: [{ ...shared }], [UCHICAGO]: [shared] },
+      { [PARTNER]: [{ ...shared }], [UCHICAGO]: [shared] },
       NAMES,
-      [DUKE, UCHICAGO]
+      [PARTNER, UCHICAGO]
     );
-    expect(rows[0].paper._Search__server).toBe(DUKE);
+    expect(rows[0].paper._Search__server).toBe(PARTNER);
   });
 
   it("still lists a node whose records arrived but which was not ordered", () => {
     const rows = mergeRecordsByServer(
-      { [UCHICAGO]: [record("a")], [DUKE]: [record("b")] },
+      { [UCHICAGO]: [record("a")], [PARTNER]: [record("b")] },
       NAMES,
       [UCHICAGO]
     );
@@ -128,7 +128,7 @@ describe("one list across two repositories", () => {
     const rows = mergeRecordsByServer(
       { [UCHICAGO]: [record("a"), record("b")] },
       NAMES,
-      [UCHICAGO, DUKE]
+      [UCHICAGO, PARTNER]
     );
     expect(rows).toHaveLength(2);
     rows.forEach((row) =>
@@ -137,7 +137,7 @@ describe("one list across two repositories", () => {
   });
 
   it("is an empty list when no node returned anything", () => {
-    expect(mergeRecordsByServer({}, NAMES, [UCHICAGO, DUKE])).toEqual([]);
+    expect(mergeRecordsByServer({}, NAMES, [UCHICAGO, PARTNER])).toEqual([]);
   });
 
   it("carries the year through for sorting", () => {
@@ -152,7 +152,7 @@ describe("one list across two repositories", () => {
   describe("labels", () => {
     it("uses the name the federation list published", () => {
       expect(sourceLabel(UCHICAGO, NAMES)).toBe("UChicago");
-      expect(sourceLabel(DUKE, NAMES)).toBe("Duke");
+      expect(sourceLabel(PARTNER, NAMES)).toBe("Partner");
     });
 
     it("falls back to the host rather than inventing a label", () => {
@@ -167,7 +167,7 @@ describe("one list across two repositories", () => {
     });
 
     it("ignores a trailing slash", () => {
-      expect(sourceLabel(`${DUKE}/`, NAMES)).toBe("Duke");
+      expect(sourceLabel(`${PARTNER}/`, NAMES)).toBe("Partner");
     });
 
     it("has nothing to say about a missing server", () => {
@@ -179,7 +179,7 @@ describe("one list across two repositories", () => {
     it("still tracks which node a copy came from, for dedupe and routing", () => {
       const row = mergeRecordsByServer(
         {
-          [DUKE]: [
+          [PARTNER]: [
             record("a", {
               _Search__authors: "Someone At Stanford",
               _Search__doi: "10.1000/uchicago-press",
@@ -188,10 +188,10 @@ describe("one list across two repositories", () => {
           ],
         },
         NAMES,
-        [DUKE]
+        [PARTNER]
       )[0];
-      expect(row.paper._Search__sources[0].label).toBe("Duke");
-      expect(row.paper._Search__server).toBe(DUKE);
+      expect(row.paper._Search__sources[0].label).toBe("Partner");
+      expect(row.paper._Search__server).toBe(PARTNER);
     });
   });
 });
@@ -281,17 +281,17 @@ describe("what a record card says about institutions", () => {
   it("never badges the node a record was read from", () => {
     cardFor({}, [
       { server: UCHICAGO, label: "UChicago" },
-      { server: DUKE, label: "Duke" },
+      { server: PARTNER, label: "Partner" },
     ]);
     expect(screen.queryByTestId("record-source")).not.toBeInTheDocument();
     expect(screen.queryByText(/hosted by/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/UChicago/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Duke/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Partner/)).not.toBeInTheDocument();
   });
 
   it("shows the curator's Institution, said in full, beside the authors", () => {
     cardFor({ _Search__institution: "University of Chicago" }, [
-      { server: DUKE, label: "Duke" },
+      { server: PARTNER, label: "Partner" },
     ]);
     const chip = screen.getByTestId("record-institution");
     // The label carries its own meaning, so a bare name can never be read as
@@ -303,16 +303,16 @@ describe("what a record card says about institutions", () => {
   });
 
   it("shows no institution badge at all when none was entered", () => {
-    cardFor({}, [{ server: DUKE, label: "Duke" }]);
+    cardFor({}, [{ server: PARTNER, label: "Partner" }]);
     expect(screen.queryByTestId("record-institution")).not.toBeInTheDocument();
     expect(screen.queryByText(/institution/i)).not.toBeInTheDocument();
   });
 
   it("never derives Institution from the node that served the record", () => {
-    // The card is rendered from a Duke-hosted copy and says "University of
+    // The card is rendered from a partner-hosted copy and says "University of
     // Chicago", because that is what a curator typed. Nothing fills it in.
     cardFor({ _Search__institution: "University of Chicago" }, [
-      { server: DUKE, label: "Duke" },
+      { server: PARTNER, label: "Partner" },
     ]);
     expect(screen.getByTestId("record-institution")).toHaveTextContent(
       "Institution: University of Chicago"
@@ -322,7 +322,7 @@ describe("what a record card says about institutions", () => {
   it("still routes the detail link by the node that holds the record", () => {
     // The node is not shown, but it is still USED: a federated record's id
     // resolves only on its own server.
-    cardFor({}, [{ server: DUKE, label: "Duke" }]);
+    cardFor({}, [{ server: PARTNER, label: "Partner" }]);
     const link = screen.getByRole("link", { name: /Record a/i });
     expect(link.getAttribute("href")).toContain("/paperdetails/a");
   });

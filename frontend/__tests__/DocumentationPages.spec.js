@@ -94,7 +94,6 @@ describe("the documentation content", () => {
   it("lists the active Qresp nodes", () => {
     const text = textOf("/documentation/curation-and-exploration");
     expect(text).toContain("https://paperstack.uchicago.edu");
-    expect(text).toContain("https://qresp.hybrid3.duke.edu/");
   });
 
   it("gives the Docker install commands and the main environment variables", () => {

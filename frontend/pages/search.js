@@ -48,7 +48,7 @@ const YearCell = ({ rowdata }) => (
 
 // THIS SITE'S OWN RECORDS. The federation list names the public nodes, so a
 // staging or development server (https://localhost:8444) searched only
-// production and Duke -- its own newly published records never appeared.
+// the other nodes -- its own newly published records never appeared.
 // Explore asks for this origin to be included; production is already on
 // the list, so nothing changes there.
 export const withOwnOrigin = (servers, origin) => {
@@ -92,7 +92,7 @@ const search = ({
 
   // HOW MANY sources are missing, never WHICH institution runs them.
   //
-  // A public notice reading "Duke University could not be reached" puts an
+  // A public notice reading "<University> could not be reached" puts an
   // institution's name next to a failure it has nothing to do with -- a Qresp
   // node is shared search infrastructure, and a reader has no use for its
   // operator's name. The count is the part they can act on: it says whether
@@ -288,7 +288,7 @@ const search = ({
 
   // ONE list across every node that answered, with each RECORD shown once.
   //
-  // A record copied onto both UChicago and Duke would otherwise appear as two
+  // A record copied onto two nodes would otherwise appear as two
   // identical rows. Copies are merged on the record id -- never the DOI, so
   // two curators' records of the same paper both stay listed. Merging is
   // done here, before anything downstream sees the rows, so search, filter,

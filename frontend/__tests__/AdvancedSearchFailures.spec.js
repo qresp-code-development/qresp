@@ -4,7 +4,7 @@
  * The last blocking modal on this page. `/search`'s SSR load learned to tell
  * a failed node from a failed filter and to say so beside the results, but
  * `AdvancedSearch.onSubmit` still called the global `setAlert()` on any
- * server error -- so searching PaperStack and Duke together put an
+ * server error -- so searching PaperStack and a second node together put an
  * un-dismissable dialog over PaperStack's perfectly good matches.
  *
  * These tests drive the REAL form inside the REAL page, so they exercise the

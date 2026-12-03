@@ -67,9 +67,9 @@ describe("resolveServerSideApiBase", () => {
       expect(
         resolveServerSideApiBase(
           ctxWithHost("localhost:8443"),
-          "https://qresp.hybrid3.duke.edu/"
+          "https://qresp.partner.example.org/"
         )
-      ).toBe("https://qresp.hybrid3.duke.edu");
+      ).toBe("https://qresp.partner.example.org");
     });
 
     it("falls back to the internal backend when server is missing", () => {

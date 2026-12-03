@@ -197,16 +197,16 @@ describe("search page states", () => {
   });
 
   it("names no institution when everything is down either", async () => {
-    // The registry knows this node as "Duke University". The error a reader
+    // The registry knows this node as "Partner University". The error a reader
     // DOES see must not put an institution's name on an outage.
     await renderSearch({
       initialdata: dataWith({}),
       error: { is: true, msg: "", failed: [BETA], total: true },
-      servernames: { [BETA]: "Duke University" },
+      servernames: { [BETA]: "Partner University" },
     });
     const panel = screen.getByTestId("search-unavailable");
     expect(panel).toHaveTextContent(ONE_UNAVAILABLE);
-    expect(panel).not.toHaveTextContent(/duke/i);
+    expect(panel).not.toHaveTextContent(/partner/i);
     expect(panel).not.toHaveTextContent(BETA);
   });
 
