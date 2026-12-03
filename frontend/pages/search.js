@@ -21,6 +21,10 @@ import WorkTypeFilter, {
   ALL_WORK_TYPES,
   filterRowsByWorkType,
 } from "../components/WorkTypeFilter";
+import FileServerFilter, {
+  ANY_FILE_SERVER,
+  filterRowsByFileServer,
+} from "../components/FileServerFilter";
 
 import axios from "axios";
 import AlertContext from "../Context/Alert/alertContext";
@@ -295,7 +299,12 @@ const search = ({
   // page currently holds, Advanced Search results included, so the two
   // combine; the counts on each option come from the same rows.
   const [workType, setWorkType] = useState(ALL_WORK_TYPES);
-  const shownRows = filterRowsByWorkType(rows, workType);
+  // And where the files live (RCC, NERSC, ...). Each filter's counts come
+  // from the rows the OTHER filter leaves, so a count is what clicking shows.
+  const [fileServer, setFileServer] = useState(ANY_FILE_SERVER);
+  const rowsOfType = filterRowsByWorkType(rows, workType);
+  const rowsOnServer = filterRowsByFileServer(rows, fileServer);
+  const shownRows = filterRowsByFileServer(rowsOfType, fileServer);
 
   useEffect(() => {
     if (resolvedServers !== null) setSelected(resolvedServers);
@@ -462,7 +471,8 @@ const search = ({
             </Box>
           ) : (
             <Fragment>
-              <WorkTypeFilter rows={rows} value={workType} onChange={setWorkType} />
+              <WorkTypeFilter rows={rowsOnServer} value={workType} onChange={setWorkType} />
+              <FileServerFilter rows={rowsOfType} value={fileServer} onChange={setFileServer} />
               <RecordTable
                 rows={shownRows}
                 columns={columns}

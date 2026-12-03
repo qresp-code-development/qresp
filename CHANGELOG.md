@@ -21,6 +21,7 @@ Major Update
 - Curator
   - Guided setup that fills in the record from a DOI, an arXiv link, a GitHub/GitLab repository or an RCC project folder
   - RCC folder analysis (Qresp Folder Standard v1) that proposes figures, datasets, scripts, tools and a workflow for review
+  - NERSC file server: curate files in the m542 project's public Science Gateway folder (`portal.nersc.gov/cfs/m542/qresp`) without copying them to Midway
   - Server-side drafts, unsaved-changes guards, editing of published records
   - Workflow built with buttons, shown as a left-to-right graph and described in words
   - Nothing a curator types is required to publish
@@ -28,6 +29,7 @@ Major Update
   - Optional, consent-gated Gemini suggestions for keywords and RCC descriptions
 - Explorer
   - Filter by record type: published papers, unpublished papers and reports, code repositories, datasets, other works, or all (default)
+  - Filter by where the files are (RCC, NERSC, GitHub/GitLab) and an RCC/NERSC tag on each record
   - Sort by title, author, year and journal; Advanced Search with node selector
   - Work-type badges, lock badges for private records, "Your record" / "Shared with you" labels
   - Related Research for each record

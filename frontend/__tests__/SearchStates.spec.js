@@ -418,3 +418,59 @@ describe("the record-type filter", () => {
     expect(screen.getByTestId("record-count")).toHaveTextContent("4 Records Available");
   });
 });
+
+describe("the files-on (file server) filter", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    routerEvents.handlers = {};
+  });
+
+  const RCC_ROOT = "https://notebook.rcc.uchicago.edu/files";
+  const NERSC_ROOT = "https://portal.nersc.gov/cfs/m542/qresp";
+  const on = (id, title, path, workType) => ({
+    ...PAPER(id, title),
+    _Search__fileServerPath: path,
+    ...(workType ? { _Search__work_type: workType } : {}),
+  });
+
+  const mixed = () =>
+    renderSearch({
+      initialdata: dataWith({
+        [ALPHA]: [
+          on("r1", "An RCC paper", RCC_ROOT + "/10.1021.x"),
+          // Legacy records were saved with http:// -- still RCC.
+          on("r2", "An old RCC paper", "http://notebook.rcc.uchicago.edu/files/old"),
+          on("n1", "A NERSC dataset", NERSC_ROOT + "/test-record", "dataset"),
+        ],
+      }),
+    });
+
+  it("counts records per file server and hides empty extra places", async () => {
+    await mixed();
+    expect(screen.getByRole("button", { name: "Files on Anywhere (3)" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.getByRole("button", { name: "Files on RCC (2)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Files on NERSC (1)" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /GitHub/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Elsewhere/ })).toBeNull();
+  });
+
+  it("narrows to NERSC, and combines with the type filter's counts", async () => {
+    await mixed();
+    act(() => {
+      screen.getByRole("button", { name: "Files on NERSC (1)" }).click();
+    });
+    expect(screen.getByTestId("record-count")).toHaveTextContent("1 Records Available");
+    await waitFor(() => expect(screen.queryAllByText("An RCC paper")).toHaveLength(0));
+    // The type filter now counts only the NERSC records.
+    expect(screen.getByRole("button", { name: "All (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Datasets (1)" })).toBeInTheDocument();
+
+    act(() => {
+      screen.getByRole("button", { name: "Files on Anywhere (3)" }).click();
+    });
+    expect(screen.getByTestId("record-count")).toHaveTextContent("3 Records Available");
+  });
+});
