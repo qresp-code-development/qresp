@@ -81,6 +81,7 @@ jobs:
             project.tests.test_edit_flow \
             project.tests.test_editors \
             project.tests.test_feedback \
+            project.tests.test_file_server_listings \
             project.tests.test_folder_ai_and_images \
             project.tests.test_google_auth \
             project.tests.test_keyword_assist \

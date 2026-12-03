@@ -19,7 +19,7 @@ services:
       # Origin for emailed links (account confirmation); never taken from
       # request headers. Email sign-up is refused without it.
       - QRESP_PUBLIC_URL=https://localhost:8444
-      - QRESP_FILESERVER_ROOTS=https://notebook.rcc.uchicago.edu/files
+      - QRESP_FILESERVER_ROOTS=https://notebook.rcc.uchicago.edu/files,https://portal.nersc.gov/cfs/m542/qresp
       - QRESP_FILESERVER_INSECURE_TLS_HOSTS=notebook.rcc.uchicago.edu
     env_file:
       - .env.staging

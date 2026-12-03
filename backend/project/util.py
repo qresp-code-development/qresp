@@ -27,8 +27,17 @@ class Dtree():
         """
         page = requests.get(self.__path, headers=self.__headers, verify=False)
         tree = html.fromstring(page.content)
-        for xtag in tree.xpath('//table//tr/td[2]/a'):
-            file, fileLink = xtag.text_content().strip(), xtag.attrib['href']
+        # RCC's Apache lists a folder as a table; NERSC's Science Gateway
+        # (portal.nersc.gov) lists it as a <ul> of links. Read the table when
+        # there is one, otherwise every relative link, skipping the parent,
+        # sort-order (?C=N) and absolute links that are not folder entries.
+        anchors = tree.xpath('//table//tr/td[2]/a')
+        if not anchors:
+            anchors = [a for a in tree.xpath('//a[@href]')
+                       if not a.attrib['href'].strip().startswith(('/', '?', '#', '../'))
+                       and '://' not in a.attrib['href']]
+        for xtag in anchors:
+            file, fileLink = xtag.text_content().strip(), xtag.attrib['href'].strip()
             if 'Parent Directory' not in file:
                 dataFile = DirectoryTree()
                 dataFile.title = fileLink
