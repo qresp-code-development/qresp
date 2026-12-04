@@ -19,6 +19,7 @@ import {
 } from "@mui/material";
 
 import CuratorContext from "../../Context/Curator/curatorContext";
+import { AI_PRIVACY, AI_PROVIDER, AI_RESTRICTIONS, AI_WHERE } from "../../Utils/aiProvider";
 
 // "Suggest Keywords with AI" — the only AI action in the Curator besides RCC
 // candidate descriptions, and the only one that touches the record itself.
@@ -247,7 +248,7 @@ const KeywordAssist = ({ onApply }) => {
           {!result && (
             <Fragment>
               <Typography variant="body2" gutterBottom>
-                If you continue, Qresp sends to Gemini:
+                If you continue, Qresp sends to {AI_PROVIDER}:
               </Typography>
               <Box component="ul" sx={{ pl: 3, mt: 0, mb: 2 }}>
                 <Typography component="li" variant="body2">
@@ -270,8 +271,11 @@ const KeywordAssist = ({ onApply }) => {
                 It does <strong>not</strong> send any file, notebook or image,
                 any file path or RCC URL, your unclassified files, folder
                 candidates you have not accepted, or any curator, owner or
-                account details. Nothing is stored or published, and
-                suggestions are applied one by one by you.
+                account details. Nothing is published, and suggestions are
+                applied one by one by you.
+              </Typography>
+              <Typography variant="body2" color="text.secondary" gutterBottom>
+                {AI_WHERE} {AI_PRIVACY}
               </Typography>
               <FormControlLabel
                 control={
@@ -281,12 +285,12 @@ const KeywordAssist = ({ onApply }) => {
                     slotProps={{
                       input: {
                         "aria-label":
-                          "I agree to send these details to Gemini",
+                          "I agree to send these details to Claude",
                       },
                     }}
                   />
                 }
-                label="Send these details for this request."
+                label={`Send these details for this request. ${AI_RESTRICTIONS}`}
               />
             </Fragment>
           )}

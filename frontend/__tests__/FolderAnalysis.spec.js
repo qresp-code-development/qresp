@@ -1721,7 +1721,7 @@ describe("Analyze RCC Folder — consent-gated AI enhancement", () => {
 
   const consentBox = () =>
     screen.getByRole("checkbox", {
-      name: /i agree to send this evidence to gemini for this request/i,
+      name: /i agree to send this evidence to claude for this request/i,
     });
 
   const sendButton = () =>
@@ -1741,7 +1741,7 @@ describe("Analyze RCC Folder — consent-gated AI enhancement", () => {
     const edit = screen.queryAllByRole("button", { name: "Edit Proposal" });
     if (edit.length) await user.click(edit[0]);
     await user.click(enhanceButton(target));
-    return screen.findByRole("heading", { name: /send .* to gemini\?/i });
+    return screen.findByRole("heading", { name: /send .* to claude\?/i });
   };
 
   const consentAndSend = async (user, reply) => {
@@ -1775,7 +1775,7 @@ describe("Analyze RCC Folder — consent-gated AI enhancement", () => {
     // The dialog names the ONE candidate and the exact scope BEFORE
     // anything moves.
     expect(
-      screen.getByRole("heading", { name: /send .*figure1\.png.* to gemini\?/i })
+      screen.getByRole("heading", { name: /send .*figure1\.png.* to claude\?/i })
     ).toBeInTheDocument();
     expect(screen.getByTestId("ai-consent-scope")).toHaveTextContent(
       /caption and keywords/i
@@ -1828,7 +1828,7 @@ describe("Analyze RCC Folder — consent-gated AI enhancement", () => {
 
     // Second run: the box is unchecked again and send is blocked again.
     await user.click(enhanceButton());
-    await screen.findByRole("heading", { name: /send .* to gemini\?/i });
+    await screen.findByRole("heading", { name: /send .* to claude\?/i });
     expect(consentBox()).not.toBeChecked();
     expect(sendButton()).toBeDisabled();
   });
@@ -1923,7 +1923,7 @@ describe("Analyze RCC Folder — consent-gated AI enhancement", () => {
     await fill(user, readme, "LEAKCANARY");
 
     await user.click(screen.getByTestId("enhance-script-0"));
-    await screen.findByRole("heading", { name: /send .* to gemini\?/i });
+    await screen.findByRole("heading", { name: /send .* to claude\?/i });
     await consentAndSend(user, { suggestions: {} });
     await waitFor(() => expect(axios.post).toHaveBeenCalledTimes(2));
 
@@ -2010,7 +2010,7 @@ describe("Analyze RCC Folder — consent-gated AI enhancement", () => {
     await fill(user, caption, "MINE");
 
     await user.click(screen.getByTestId("enhance-chart-0"));
-    await screen.findByRole("heading", { name: /send .* to gemini\?/i });
+    await screen.findByRole("heading", { name: /send .* to claude\?/i });
     await consentAndSend(user, { suggestions: {}, no_suggestion: ["chart-0"] });
     await screen.findByTestId("ai-notice-chart-0");
 
@@ -2154,7 +2154,7 @@ describe("Analyze RCC Folder — consent-gated AI enhancement", () => {
     );
     await user.type(screen.getByLabelText(/^description ?\*?$/i), "Mine");
     await user.click(enhanceButton("script-0"));
-    await screen.findByRole("heading", { name: /send .* to gemini\?/i });
+    await screen.findByRole("heading", { name: /send .* to claude\?/i });
     await consentAndSend(user, {
       suggestions: {
         "script-0": { description: "AI text", keywords: [], confidence: "low" },
@@ -2392,7 +2392,7 @@ describe("Analyze RCC Folder — consent-gated AI enhancement", () => {
 
     // ...and one enhanced, without clearing any of them.
     await user.click(enhanceButton("chart-1"));
-    await screen.findByRole("heading", { name: /send .* to gemini\?/i });
+    await screen.findByRole("heading", { name: /send .* to claude\?/i });
     axios.post.mockResolvedValue({
       data: { suggestions: { "chart-1": { description: "d", keywords: [],
                                           confidence: "low" } } },
@@ -2416,7 +2416,7 @@ describe("Analyze RCC Folder — consent-gated AI enhancement", () => {
     }
   });
 
-  it("is non-blocking when Gemini is not configured", async () => {
+  it("is non-blocking when the AI provider is not configured", async () => {
     const user = userEvent.setup();
     const { addMany } = renderWith();
     await openAnalysis(user);
@@ -2774,11 +2774,11 @@ describe("AI proposals land only where the record can hold them", () => {
     await user.click(
       screen.getByTestId("enhance-script-0")
     );
-    await screen.findByRole("heading", { name: /send .* to gemini\?/i });
+    await screen.findByRole("heading", { name: /send .* to claude\?/i });
     axios.post.mockResolvedValue({ data: { suggestions } });
     await user.click(
       screen.getByRole("checkbox", {
-        name: /i agree to send this evidence to gemini for this request/i,
+        name: /i agree to send this evidence to claude for this request/i,
       })
     );
     await user.click(
@@ -2887,13 +2887,13 @@ describe("a card never contradicts itself about what a field holds", () => {
     await openAnalysis(user);
     await user.click(screen.getByRole("button", { name: "Edit Proposal" }));
     await user.click(screen.getByTestId("enhance-chart-0"));
-    await screen.findByRole("heading", { name: /send .* to gemini\?/i });
+    await screen.findByRole("heading", { name: /send .* to claude\?/i });
     axios.post.mockResolvedValue({
       data: { suggestions: { "chart-0": suggestion } },
     });
     await user.click(
       screen.getByRole("checkbox", {
-        name: /i agree to send this evidence to gemini for this request/i,
+        name: /i agree to send this evidence to claude for this request/i,
       })
     );
     await user.click(
@@ -3024,13 +3024,13 @@ describe("a card never contradicts itself about what a field holds", () => {
     await fill(user, caption(), "MY OWN CAPTION");
 
     await user.click(screen.getByTestId("enhance-chart-0"));
-    await screen.findByRole("heading", { name: /send .* to gemini\?/i });
+    await screen.findByRole("heading", { name: /send .* to claude\?/i });
     axios.post.mockResolvedValue({
       data: { suggestions: { "chart-0": SUGGESTION } },
     });
     await user.click(
       screen.getByRole("checkbox", {
-        name: /i agree to send this evidence to gemini for this request/i,
+        name: /i agree to send this evidence to claude for this request/i,
       })
     );
     await user.click(
@@ -3581,7 +3581,7 @@ describe("Charts in the record boundary panel", () => {
     });
     await user.click(screen.getByTestId("enhance-chart-0"));
     await user.click(
-      screen.getByLabelText(/i agree to send this evidence to gemini/i)
+      screen.getByLabelText(/i agree to send this evidence to claude/i)
     );
     await user.click(
       screen.getByRole("button", { name: /send and get suggestions/i })
@@ -4335,7 +4335,7 @@ describe("a card's expanded areas share one centred axis", () => {
     });
     await user.click(screen.getByTestId("enhance-chart-0"));
     await user.click(
-      screen.getByLabelText(/i agree to send this evidence to gemini/i)
+      screen.getByLabelText(/i agree to send this evidence to claude/i)
     );
     await user.click(
       screen.getByRole("button", { name: /send and get suggestions/i })
@@ -4612,7 +4612,7 @@ describe("an RCC import may not create what a curator could not type", () => {
       screen.getByRole("checkbox", { name: /select figure1\.png/i })
     );
     await user.click(screen.getByTestId("enhance-chart-0"));
-    await screen.findByRole("heading", { name: /send .* to gemini\?/i });
+    await screen.findByRole("heading", { name: /send .* to claude\?/i });
     axios.post.mockResolvedValue({
       data: {
         suggestions: {
@@ -4623,7 +4623,7 @@ describe("an RCC import may not create what a curator could not type", () => {
     });
     await user.click(
       screen.getByRole("checkbox", {
-        name: /i agree to send this evidence to gemini for this request/i,
+        name: /i agree to send this evidence to claude for this request/i,
       })
     );
     await user.click(
@@ -4950,10 +4950,10 @@ describe("touching one candidate touches one candidate", () => {
     await openCrowd(user);
     await user.click(screen.getByTestId("enhance-chart-0"));
     const heading = await screen.findByRole("heading", {
-      name: /send .* to gemini\?/i,
+      name: /send .* to claude\?/i,
     });
     const box = screen.getByRole("checkbox", {
-      name: /i agree to send this evidence to gemini for this request/i,
+      name: /i agree to send this evidence to claude for this request/i,
     });
 
     await user.click(box);
@@ -4961,7 +4961,7 @@ describe("touching one candidate touches one candidate", () => {
     // Ticking consent must not rebuild the dialog under the curator's
     // pointer: same heading, same checkbox, still focused, now ticked.
     expect(
-      screen.getByRole("heading", { name: /send .* to gemini\?/i })
+      screen.getByRole("heading", { name: /send .* to claude\?/i })
     ).toBe(heading);
     expect(box).toBeChecked();
     expect(document.activeElement).toBe(box);

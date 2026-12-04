@@ -43,6 +43,7 @@ import ConnectionSection, {
   useRowLink,
 } from "../CuratorForms/ConnectionSection";
 import { intentProblem } from "../../Utils/connectionIntent";
+import { AI_PRIVACY, AI_PROVIDER, AI_RESTRICTIONS, AI_WHERE } from "../../Utils/aiProvider";
 import {
   aiTargets,
   APPLIED,
@@ -2472,7 +2473,7 @@ const FolderAnalysis = ({
       >
         <DialogTitle>
           Send “{aiConsentOpen ? labelOf(aiConsentOpen).primary : ""}” to
-          Gemini?
+          {" "}{AI_PROVIDER}?
         </DialogTitle>
         <DialogContent dividers>
           {/* Short on purpose.
@@ -2493,7 +2494,7 @@ const FolderAnalysis = ({
             <Typography variant="body2" gutterBottom data-testid="ai-consent-scope">
               Sends this candidate&rsquo;s readable evidence — file names and
               the short text Qresp has already read from its own folder — plus
-              the paper&rsquo;s title and abstract, and asks Gemini for{" "}
+              the paper&rsquo;s title and abstract, and asks {AI_PROVIDER} for{" "}
               <strong>
                 {Object.keys(aiTargets(aiConsentOpen.kind))
                   .map((slot) =>
@@ -2511,6 +2512,9 @@ const FolderAnalysis = ({
             Suggestions only — nothing is filled in, saved or published for
             you.
           </Typography>
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>
+            {AI_WHERE} {AI_PRIVACY}
+          </Typography>
           {/* The one case where the answer is predictable, and worth saying
               before a request rather than after it. */}
           {aiConsentOpen && !(aiConsentOpen.ai_sources || []).length ? (
@@ -2527,12 +2531,12 @@ const FolderAnalysis = ({
                 slotProps={{
                   input: {
                     "aria-label":
-                      "I agree to send this evidence to Gemini for this request",
+                      "I agree to send this evidence to Claude for this request",
                   },
                 }}
               />
             }
-            label="Send this evidence to Gemini for this request."
+            label={`Send this evidence to ${AI_PROVIDER} for this request. ${AI_RESTRICTIONS}`}
           />
         </DialogContent>
         <DialogActions>
