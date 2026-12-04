@@ -64,6 +64,7 @@ jobs:
           python -m nose2 -v \
             project.tests.test_account \
             project.tests.test_admin_papers \
+            project.tests.test_ai_bedrock \
             project.tests.test_api_endpoints \
             project.tests.test_artifact_fields \
             project.tests.test_assistant_scope \
