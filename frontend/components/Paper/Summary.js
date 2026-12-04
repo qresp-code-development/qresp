@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Chip, Tooltip, Typography, Box } from "@mui/material";
 import {
   EditOutlined,
+  FolderOutlined,
   LockOutlined,
   OpenInNew,
   PeopleOutlined,
@@ -17,6 +18,7 @@ import FavoriteButton from "../FavoriteButton";
 import { TableSearchContext } from "../Table/TableSearch";
 import { WORK_TYPE_ICONS } from "../CuratorElements/WorkTypeChooser";
 import { workTypeInfo, workTypeOf } from "../../Utils/workTypes";
+import { fileServerInfo, fileServerOf } from "../../Utils/fileServers";
 
 // How the signed-in reader relates to a listed record. The backend fills
 // _Search__my_role for the requesting session only, so these labels are
@@ -31,6 +33,7 @@ const Summary = ({ rowdata }) => {
   const {
     _Search__authors,
     _Search__doi,
+    _Search__fileServerPath,
     _Search__id,
     _Search__institution,
     _Search__is_private,
@@ -48,6 +51,9 @@ const Summary = ({ rowdata }) => {
   // Published papers (and every record from an older server) carry no badge.
   const workType = workTypeOf(_Search__work_type);
   const WorkTypeIcon = WORK_TYPE_ICONS[workType];
+  // Where the record's files are (RCC, NERSC). Code-hosted records and ones
+  // with no folder get no tag; the type badge already says "Code".
+  const fileServer = fileServerInfo(fileServerOf(_Search__fileServerPath));
 
   // `_Search__sources` is still built and still carried on the row -- it is
   // what dedupe uses to merge a paper published on two nodes into one line,
@@ -95,6 +101,18 @@ const Summary = ({ rowdata }) => {
             data-testid="record-work-type-badge"
             sx={{ flexShrink: 0, mt: 0.25 }}
           />
+        ) : null}
+        {fileServer ? (
+          <Tooltip title={`Files are on the ${fileServer.full} file server`}>
+            <Chip
+              icon={<FolderOutlined />}
+              label={fileServer.short}
+              size="small"
+              variant="outlined"
+              data-testid="record-file-server-badge"
+              sx={{ flexShrink: 0, mt: 0.25 }}
+            />
+          </Tooltip>
         ) : null}
         {role ? (
           <Chip

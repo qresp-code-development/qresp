@@ -124,20 +124,20 @@ describe("convertReqSchematoState", () => {
   // Two fields, two levels, two meanings. `insertedBy.affiliation` is where
   // the PERSON doing the curating works; `institution` is about the RECORD.
   // They live at different levels of the document and neither is derived from
-  // the other -- a curator at Duke can curate a paper from UChicago, and the
+  // the other -- a curator at Argonne can curate a paper from UChicago, and the
   // record must be able to say so.
   describe("curator affiliation is not the record's institution", () => {
     const withAffiliation = {
       ...paperDoc,
       info: {
         ...paperDoc.info,
-        insertedBy: { ...paperDoc.info.insertedBy, affiliation: "Duke University" },
+        insertedBy: { ...paperDoc.info.insertedBy, affiliation: "Argonne National Laboratory" },
       },
     };
 
     it("does not fill institution from the curator's affiliation", () => {
       const loaded = convertReqSchematoState(withAffiliation);
-      expect(loaded.curatorInfo.affiliation).toBe("Duke University");
+      expect(loaded.curatorInfo.affiliation).toBe("Argonne National Laboratory");
       // The record says nothing about an institution, and loading a curator
       // who has one does not invent one.
       expect(loaded.paperInfo.institution).toBe("");
@@ -148,7 +148,7 @@ describe("convertReqSchematoState", () => {
         ...withAffiliation,
         institution: "University of Chicago",
       });
-      expect(loaded.curatorInfo.affiliation).toBe("Duke University");
+      expect(loaded.curatorInfo.affiliation).toBe("Argonne National Laboratory");
       expect(loaded.paperInfo.institution).toBe("University of Chicago");
     });
 
@@ -159,7 +159,7 @@ describe("convertReqSchematoState", () => {
       });
       const payload = convertStateToUpdatePayload(loaded, paperDoc, null);
       expect(payload.institution).toBe("University of Chicago");
-      expect(payload.info.insertedBy.affiliation).toBe("Duke University");
+      expect(payload.info.insertedBy.affiliation).toBe("Argonne National Laboratory");
     });
 
     it("does not fill the curator's affiliation from the record", () => {

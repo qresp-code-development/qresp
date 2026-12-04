@@ -235,7 +235,7 @@ class TestPaperDAO(unittest.TestCase):
         `info.insertedBy.affiliation` is where the PERSON doing the curating
         works -- a `Person` attribute, shared with PIs and authors.
         `institution` is a `Paper` attribute about the RECORD. A curator at
-        Duke can perfectly well curate a paper from UChicago, so neither may
+        Argonne can perfectly well curate a paper from UChicago, so neither may
         ever be filled in from the other.
         """
         dao = PaperDAO()
@@ -244,7 +244,7 @@ class TestPaperDAO(unittest.TestCase):
         with open(os.path.join(__location__, 'data.json')) as f:
             paperdata = json.load(f)
         paperdata['reference']['title'] = "Affiliation is not institution"
-        paperdata['info']['insertedBy']['affiliation'] = "Duke University"
+        paperdata['info']['insertedBy']['affiliation'] = "Argonne National Laboratory"
         # Deliberately NOT setting `institution`.
         paperid = dao.insertIntoPapers(paperdata)
         self.assertIsNotNone(paperid)
@@ -260,7 +260,7 @@ class TestPaperDAO(unittest.TestCase):
         # ...and the curator's own affiliation is untouched by any of this.
         # `PaperDetails` flattens insertedBy, so it is a sibling key here --
         # which is exactly why the two must not share a name or a value.
-        self.assertEqual("Duke University", details['affiliation'])
+        self.assertEqual("Argonne National Laboratory", details['affiliation'])
         self.assertNotEqual(details['affiliation'], details['institution'])
 
     def test_getWorkflowForChartDetails(self):

@@ -165,7 +165,47 @@ def _model_chain(primary):
     return chain
 
 
+PROVIDER_GEMINI = "gemini"
+PROVIDER_BEDROCK = "bedrock"
+
+
+def _shared_env(key):
+    """Provider-neutral QRESP_AI_<key>, falling back to QRESP_GEMINI_<key> so
+    existing deployments keep their settings."""
+    value = _env("AI_" + key)
+    return value if value not in (None, "") else _env("GEMINI_" + key)
+
+
+def _bedrock_config():
+    """Claude on Amazon Bedrock (QRESP_AI_PROVIDER=bedrock); see ai_bedrock.py.
+    Same keys as the Gemini config so every caller works unchanged."""
+    from project import ai_bedrock
+
+    def shared_int(key, default, ceiling=None):
+        name = "AI_" + key if _env("AI_" + key) not in (None, "") else "GEMINI_" + key
+        return _int_env(name, default, ceiling=ceiling)
+
+    cfg = {
+        "PROVIDER": PROVIDER_BEDROCK,
+        "ENABLED": _truthy(_shared_env("ENABLED")),
+        "MAX_MANUSCRIPT_CHARS": shared_int(
+            "MAX_MANUSCRIPT_CHARS", GEMINI_DEFAULT_MAX_MANUSCRIPT_CHARS,
+            ceiling=GEMINI_MAX_MANUSCRIPT_CHARS_CEILING),
+        "DAILY_LIMIT": shared_int("MAX_REQUESTS_PER_USER_PER_DAY",
+                                  GEMINI_DEFAULT_DAILY_LIMIT),
+        "MAX_OUTPUT_TOKENS": shared_int(
+            "MAX_OUTPUT_TOKENS", GEMINI_DEFAULT_MAX_OUTPUT_TOKENS,
+            ceiling=GEMINI_MAX_OUTPUT_TOKENS_CEILING),
+    }
+    cfg.update(ai_bedrock.config(_env, _int_env))
+    return cfg
+
+
 def _gemini_config():
+    """The AI provider config. Named for history: QRESP_AI_PROVIDER=bedrock
+    selects Claude on Amazon Bedrock; anything else keeps Gemini."""
+    if (_env("AI_PROVIDER") or "").strip().lower() == PROVIDER_BEDROCK:
+        return _bedrock_config()
     # The model name is the only provider knob; it falls back to the default
     # once the feature is enabled, and anything that is not a plain model
     # token is refused (it would otherwise land in the request URL path).
@@ -203,7 +243,10 @@ def _gemini_config():
 
 def _gemini_ready(cfg):
     # Both required settings must be present; everything else has a safe
-    # default. Anything missing keeps the feature off (503).
+    # default. Anything missing keeps the feature off (503). Bedrock has no
+    # key here: AWS credentials come from the standard chain at call time.
+    if cfg.get("PROVIDER") == PROVIDER_BEDROCK:
+        return bool(cfg["ENABLED"])
     return bool(cfg["ENABLED"] and cfg["API_KEY"])
 
 
@@ -487,7 +530,12 @@ def call_gemini(cfg, payload, system_prompt, schema, max_output_tokens=None):
     QRESP_GEMINI_FALLBACK_MODELS when one is rate limited. A model that hit
     its daily quota is skipped until the next UTC day. Any other failure is
     returned at once -- a different model would not fix a bad request.
-    Returns (answer_text, None) or (None, error) exactly like _call_model."""
+    Returns (answer_text, None) or (None, error) exactly like _call_model.
+    With QRESP_AI_PROVIDER=bedrock the call goes to Claude instead."""
+    if cfg.get("PROVIDER") == PROVIDER_BEDROCK:
+        from project import ai_bedrock
+        return ai_bedrock.call_bedrock(cfg, payload, system_prompt, schema,
+                                       max_output_tokens)
     models = cfg.get("MODELS") or [cfg["MODEL"]]
     if len(models) == 1:
         return _call_model(cfg, payload, system_prompt, schema, max_output_tokens)

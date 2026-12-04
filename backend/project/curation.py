@@ -48,7 +48,13 @@ from project.assist import (
 
 # ---- configuration (environment only) --------------------------------------
 
-DEFAULT_FILESERVER_ROOTS = "https://notebook.rcc.uchicago.edu/files"
+# RCC (Midway) first: a relative folder path resolves against the first root.
+# NERSC: the m542 project's public Science Gateway folder
+# (/global/cfs/cdirs/m542/www/qresp on NERSC).
+DEFAULT_FILESERVER_ROOTS = (
+    "https://notebook.rcc.uchicago.edu/files,"
+    "https://portal.nersc.gov/cfs/m542/qresp"
+)
 
 # Bounded discovery.
 MAX_DEPTH = 4

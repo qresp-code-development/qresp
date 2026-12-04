@@ -135,12 +135,12 @@ describe("PaperInfoForm with array-backed state (edit mode)", () => {
       const user = userEvent.setup();
       await user.type(
         screen.getByPlaceholderText(/e\.g\. university of chicago/i),
-        "Duke University"
+        "Argonne National Laboratory"
       );
       await user.click(screen.getByRole("button", { name: /^save$/i }));
       await waitFor(() => expect(setPaperInfo).toHaveBeenCalled());
       expect(setPaperInfo).toHaveBeenCalledWith(
-        expect.objectContaining({ institution: "Duke University" })
+        expect.objectContaining({ institution: "Argonne National Laboratory" })
       );
     });
 

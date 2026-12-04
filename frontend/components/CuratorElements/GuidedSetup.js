@@ -57,6 +57,7 @@ import { buildImageUrl, isPdfFile } from "../../Utils/fileServerUrl";
 import { initialsOf } from "../Profile/ProfileLinks";
 import { labelFor, toRecord } from "../../Utils/artifactFields";
 import { acceptGuidedChanges } from "../../Utils/savedSection";
+import { AI_PRIVACY, AI_PROVIDER, AI_RESTRICTIONS, AI_WHERE, modelLabel } from "../../Utils/aiProvider";
 import {
   AI_HELP,
   AiConsentDialog,
@@ -88,7 +89,7 @@ export const scrollToSection = (id) => {
 const ModelNote = ({ models }) =>
   models && models.length ? (
     <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.75 }}>
-      {`Suggested by ${models.join(", ")}`}
+      {`Suggested by ${models.map(modelLabel).join(", ")}`}
     </Typography>
   ) : null;
 
@@ -651,7 +652,7 @@ const GuidedSetup = () => {
     const response = err && err.response;
     const message = (response && response.data && response.data.error) || "";
     if (response && response.status === 503 && /not configured/i.test(message)) {
-      return "AI suggestions are not set up on this server. An administrator can turn them on with QRESP_GEMINI_ENABLED and QRESP_GEMINI_API_KEY.";
+      return "AI suggestions are not set up on this server. An administrator can turn them on with QRESP_AI_PROVIDER=bedrock and QRESP_AI_ENABLED=1 (plus AWS credentials).";
     }
     if (response && response.status === 404) {
       return "This Qresp server does not have AI suggestions yet. If it was just updated, the backend needs a restart.";
@@ -2302,11 +2303,16 @@ const GuidedSetup = () => {
                   <FormControlLabel
                     control={<Checkbox size="small" checked={aiConsent} onChange={(e) => setAiConsent(e.target.checked)} />}
                     label={
-                      <Typography variant="body2">
-                        Send the paper's title, abstract and figure captions, the list
-                        of files in the project folder, its READMEs and the start of
-                        each script, to Google Gemini. Nothing is stored.
-                      </Typography>
+                      <Box>
+                        <Typography variant="body2">
+                          Send the paper's title, abstract and figure captions, the list
+                          of files in the project folder, its READMEs and the start of
+                          each script, to {AI_PROVIDER}. {AI_RESTRICTIONS}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+                          {AI_WHERE} {AI_PRIVACY}
+                        </Typography>
+                      </Box>
                     }
                     sx={{ alignItems: "flex-start", mb: 1, "& .MuiCheckbox-root": { pt: 0.25 } }}
                   />

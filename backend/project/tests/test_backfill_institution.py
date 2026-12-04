@@ -54,7 +54,7 @@ class TestSelection(BackfillTestCase):
         # Whatever it says, and even when it says something else entirely:
         # somebody typed it, and this tool is not the authority on it.
         keep = record("A paper from elsewhere", doi="10.1000/a",
-                      institution="Duke University")
+                      institution="Argonne National Laboratory")
         same = record("A paper already stamped", doi="10.1000/b",
                       institution=UCHICAGO)
         eligible, skipped, written = backfill.apply_backfill(
@@ -62,7 +62,7 @@ class TestSelection(BackfillTestCase):
         self.assertEqual([], eligible)
         self.assertEqual(0, written)
         self.assertEqual({str(keep.id), str(same.id)}, self.ids(skipped))
-        self.assertEqual("Duke University",
+        self.assertEqual("Argonne National Laboratory",
                          Paper.objects(id=keep.id).first().institution)
 
     def test_a_record_with_no_title_or_no_doi_is_left_alone(self):
@@ -129,7 +129,7 @@ class TestDryRunAndExecute(BackfillTestCase):
         good = record("A real paper", doi="10.1000/good")
         staging = record("STAGING TEST fixture", doi="10.1000/stg")
         taken = record("Already stamped", doi="10.1000/tk",
-                       institution="Duke University")
+                       institution="Argonne National Laboratory")
         eligible, _, written = backfill.apply_backfill(
             UCHICAGO, execute=True)
         self.assertEqual(1, written)
@@ -139,7 +139,7 @@ class TestDryRunAndExecute(BackfillTestCase):
         self.assertFalse(
             getattr(Paper.objects(id=staging.id).first(), "institution", "")
             or "")
-        self.assertEqual("Duke University",
+        self.assertEqual("Argonne National Laboratory",
                          Paper.objects(id=taken.id).first().institution)
 
     def test_running_it_twice_changes_nothing_the_second_time(self):

@@ -65,7 +65,7 @@ describe("Publication Information: manual entry and DOI Fetch only", () => {
     const text = document.body.textContent;
     expect(text).not.toMatch(/suggest missing publication details/i);
     expect(text).not.toMatch(/\bai\b/i);
-    expect(text).not.toMatch(/gemini/i);
+    expect(text).not.toMatch(/gemini|claude/i);
   });
 
   it("keeps DOI Fetch as the only automated fill", () => {

@@ -22,7 +22,10 @@ const ServerState = (props) => {
   useEffect(() => {
     const data = WebStore.get("srvr");
     if (data !== null) {
-      setServerState(data);
+      // Restore only what the curator picked. The server lists come from
+      // the code, so a server added later (e.g. NERSC) still shows up for
+      // someone whose browser saved the older list.
+      setServerState({ ...data, servers: servers, httpServers: httpServers });
     }
   }, []);
 
