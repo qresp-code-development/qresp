@@ -69,6 +69,26 @@ export const recordIdentity = (paper) => {
 };
 
 /**
+ * When a record was curated into Qresp, as milliseconds since the epoch, or 0
+ * when that cannot be known.
+ *
+ * A node new enough to say so sends `_Search__curated_at` (ISO 8601, the
+ * moment the record was first published). Every other record -- one from an
+ * older node, or any record listed before the field existed -- still carries
+ * its MongoDB ObjectId as `_Search__id`, and an ObjectId's first four bytes
+ * ARE its creation time in seconds. Editing a record keeps its id, so both
+ * describe the first publication, not the last edit. Anything else (no id,
+ * an id that is not an ObjectId) is 0, which sorts after every dated record.
+ */
+export const curationTime = (paper) => {
+  const stated = Date.parse((paper || {})._Search__curated_at || "");
+  if (Number.isFinite(stated)) return stated;
+  const id = String((paper || {})._Search__id || "").trim();
+  if (/^[0-9a-f]{24}$/i.test(id)) return parseInt(id.slice(0, 8), 16) * 1000;
+  return 0;
+};
+
+/**
  * {server: [record]} -> one flat, de-duplicated list of table rows.
  *
  * Each row's paper carries `_Search__sources`: every node that publishes it,
@@ -118,6 +138,7 @@ export const mergeRecordsByServer = (papersByServer, names, serverOrder) => {
         year: merged._Search__year,
         author: merged._Search__authors,
         journal: merged._Search__publication,
+        curated: curationTime(merged),
       };
       rows.push(row);
       if (identity) byIdentity.set(identity, row);

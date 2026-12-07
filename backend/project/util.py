@@ -264,6 +264,10 @@ class Search(object):
         # The requesting session's role on the record ('owner', 'editor',
         # 'viewer' or ''), so the explorer can label the reader's own records.
         self.my_role = ""
+        # When the record was curated into Qresp (first published), ISO 8601
+        # UTC, from its ObjectId -- which every record has, legacy ones
+        # included, and which an edit keeps. Explore's default order.
+        self.curated_at = ""
 
     @property
     def id(self):
@@ -416,6 +420,14 @@ class Search(object):
     @my_role.setter
     def my_role(self, val):
         self.__my_role = val
+
+    @property
+    def curated_at(self):
+        return self.__curated_at
+
+    @curated_at.setter
+    def curated_at(self, val):
+        self.__curated_at = val
 
     def __hash__(self):
         return hash(self.__title)

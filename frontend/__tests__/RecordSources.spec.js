@@ -149,6 +149,17 @@ describe("one list across two repositories", () => {
     expect(rows[0].year).toBe(1999);
   });
 
+  it("carries the curation time through for sorting", () => {
+    // 5cc8e180 = 2019-05-01T00:00:00Z, the ObjectId's creation time.
+    const rows = mergeRecordsByServer(
+      { [UCHICAGO]: [record("5cc8e1800000000000000001"), record("not-an-objectid")] },
+      NAMES,
+      [UCHICAGO]
+    );
+    expect(rows[0].curated).toBe(Date.parse("2019-05-01T00:00:00Z"));
+    expect(rows[1].curated).toBe(0);
+  });
+
   describe("labels", () => {
     it("uses the name the federation list published", () => {
       expect(sourceLabel(UCHICAGO, NAMES)).toBe("UChicago");

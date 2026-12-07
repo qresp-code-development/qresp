@@ -1,4 +1,4 @@
-import { createElement, useState, useEffect, useRef } from "react";
+import { createElement, useState, useEffect, useMemo, useRef } from "react";
 import PropTypes from "prop-types";
 
 import {
@@ -24,8 +24,9 @@ import { CSSTransition, TransitionGroup } from "react-transition-group";
 import RowsPerPageSelector from "./RowsPerPageSelector";
 import EnhancedTableHeader from "./TableHeader";
 import EnhancedTableFooter from "./TableFooter";
-import TableSearch, { TableSearchState } from "./TableSearch";
+import TableSearch, { TableSearchState, filterRowsByQuery } from "./TableSearch";
 import { getComparator, stableSort } from "./TableSort";
+import { readViewState, writeViewState } from "../../Utils/viewState";
 
 const StyledTableCell = styled(TableCell)({
   padding: "14px 12px",
@@ -60,7 +61,16 @@ FadeTableRow.propTypes = {
   children: PropTypes.node,
 };
 
-const DEFAULT_SORT_ORDER = { year: "desc", paper: "asc", author: "asc", journal: "asc" };
+const DEFAULT_SORT_ORDER = {
+  curated: "desc",
+  year: "desc",
+  paper: "asc",
+  author: "asc",
+  journal: "asc",
+};
+
+// Typing waits this long before the list is filtered.
+const SEARCH_DEBOUNCE_MS = 350;
 
 const RecordTable = (props) => {
   const {
@@ -72,6 +82,7 @@ const RecordTable = (props) => {
     advancedSearch,
     hideCount = false,
     loading = false,
+    persistKey = "",
   } = props;
 
   // Scroll to Top of Table
@@ -114,17 +125,80 @@ const RecordTable = (props) => {
     setOrder((prev) => (prev === "asc" ? "desc" : "asc"));
   };
 
-  // Search/Filter Controls
-  const [filtered, setFiltered] = useState(rows);
+  // Search/Filter Controls. `query` is what is typed; `appliedQuery` is the
+  // same text once typing pauses. The filtered list is DERIVED from the
+  // current rows and the applied query, never stored: a stored copy went
+  // stale whenever the rows changed under it (see filterRowsByQuery).
+  const [query, setQuery] = useState("");
+  const [appliedQuery, setAppliedQuery] = useState("");
 
   useEffect(() => {
-    setFiltered(rows);
+    // Clearing the box shows everything at once; only typing waits.
+    if (!query.trim()) {
+      setAppliedQuery("");
+      return undefined;
+    }
+    const timer = setTimeout(() => setAppliedQuery(query), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const filtered = useMemo(
+    () => filterRowsByQuery(rows, columns, appliedQuery),
+    // `columns` is rebuilt by most callers on every render; the filter only
+    // reads each column's accessors, so it is left out on purpose.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, appliedQuery]
+  );
+
+  // Back to the view the reader left (see Utils/viewState). Restored after
+  // mount, never during the first render, so the server-rendered HTML and
+  // the first client render agree. A saved page can only be shown once
+  // there are rows to page through, so it waits in `pendingPage`.
+  const pendingPage = useRef(null);
+  const [restored, setRestored] = useState(!persistKey);
+  useEffect(() => {
+    if (!persistKey) return;
+    const saved = readViewState(persistKey);
+    if (saved) {
+      if (typeof saved.query === "string") {
+        setQuery(saved.query);
+        setAppliedQuery(saved.query);
+      }
+      if (typeof saved.orderBy === "string" && columns.some((c) => c.name === saved.orderBy && c.options.sort)) {
+        setOrderBy(saved.orderBy);
+        if (saved.order === "asc" || saved.order === "desc") setOrder(saved.order);
+      }
+      if (Number.isInteger(saved.rowsPerPage) && saved.rowsPerPage > 0) {
+        setRowsPerPage(saved.rowsPerPage);
+      }
+      if (Number.isInteger(saved.page) && saved.page > 0) pendingPage.current = saved.page;
+    }
+    setRestored(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [persistKey]);
+
+  // New rows or a new query start at the first page -- except the first
+  // rows after a restore, which go to the page the reader left.
+  useEffect(() => {
+    if (pendingPage.current !== null) {
+      if (!rows.length) return;
+      setPage(pendingPage.current);
+      pendingPage.current = null;
+      return;
+    }
     setPage(0);
-  }, [rows]);
+  }, [rows, appliedQuery]);
 
   useEffect(() => {
-    setPage(0);
-  }, [filtered]);
+    if (!persistKey || !restored) return;
+    writeViewState(persistKey, {
+      query,
+      order,
+      orderBy,
+      rowsPerPage,
+      page: pendingPage.current !== null ? pendingPage.current : page,
+    });
+  }, [persistKey, restored, query, order, orderBy, rowsPerPage, page]);
 
   // Sorted Data
   const sortedData =
@@ -132,16 +206,20 @@ const RecordTable = (props) => {
       ? stableSort(filtered, getComparator(order, orderBy, columns), orderBy)
       : filtered;
 
+  // A page past the end (fewer rows than when it was chosen) shows the last.
+  const lastPage = Math.max(0, Math.ceil(sortedData.length / rowsPerPage) - 1);
+  const shownPage = Math.min(page, lastPage);
+
   // Paginating
   const paginatedData = sortedData.slice(
-    page * rowsPerPage,
-    page * rowsPerPage + rowsPerPage
+    shownPage * rowsPerPage,
+    shownPage * rowsPerPage + rowsPerPage
   );
 
   const visibleColumns = columns.filter((col) => !col.hidden);
 
   return (
-    <TableSearchState>
+    <TableSearchState query={query} setQuery={setQuery}>
       {/* Keyword search with the Advanced Search toggle on the same row. The
           AdvancedSearch fragment is a toggle plus a full-width Collapse, so
           in this wrapping flex row the panel drops onto its own line. */}
@@ -160,13 +238,13 @@ const RecordTable = (props) => {
             }}
           >
             <Box sx={{ flex: "1 1 320px", minWidth: 0 }}>
-              <TableSearch columns={columns} setFiltered={setFiltered} rows={rows} />
+              <TableSearch />
             </Box>
             {advancedSearch}
           </Box>
         </Paper>
       ) : (
-        <TableSearch columns={columns} setFiltered={setFiltered} rows={rows} />
+        <TableSearch />
       )}
 
       {/* Results toolbar: count on the left, sort and page size on the right.
@@ -290,7 +368,7 @@ const RecordTable = (props) => {
         rows={rows.length}
         filtered={filtered.length}
         rowsPerPage={rowsPerPage}
-        page={page}
+        page={shownPage}
         onChangePage={handleChangePage}
       />
     </TableSearchState>
@@ -308,6 +386,8 @@ RecordTable.propTypes = {
   advancedSearch: PropTypes.node,
   loading: PropTypes.bool,
   hideCount: PropTypes.bool,
+  // Remember query, sort and page for the Back button under this name.
+  persistKey: PropTypes.string,
 };
 
 export default RecordTable;
