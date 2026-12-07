@@ -16,12 +16,15 @@ import {
   Typography,
 } from "@mui/material";
 import {
+  ArrowForward,
   AutoAwesome,
   BuildOutlined,
+  Close,
   CodeOutlined,
-  ArrowForward,
   InsertChartOutlined,
+  PictureAsPdf,
   StorageOutlined,
+  ZoomIn,
 } from "@mui/icons-material";
 
 import {
