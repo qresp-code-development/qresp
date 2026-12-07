@@ -446,6 +446,8 @@ def pick_chart_image(folder, images):
                 reason = "filename matches the chart folder (different case)"
             elif stem(path).lower() == CHART_PREVIEW_STEM:
                 reason = "standard preview image"
+            elif path == chosen and path.lower().endswith(".pdf"):
+                reason = "the figure PDF (preview image is a copy of it)"
             elif len(images) == 1:
                 reason = "the only image in this chart folder"
             else:
@@ -467,10 +469,18 @@ def pick_chart_image(folder, images):
     if len(lowered) == 1:
         return described(lowered[0])
 
-    # 3. The Folder Standard's own preview.png.
+    # 3. The Folder Standard's own preview.png -- unless it is a rendered
+    #    copy of the folder's one PDF. Curators keep the PDF they put in the
+    #    manuscript and a preview.png beside it for browsers; the PDF is the
+    #    figure, and its name is what the LaTeX \includegraphics uses, so
+    #    picking the preview lost every caption and figure number.
     preview = [p for p in images
                if stem(p).lower() == CHART_PREVIEW_STEM]
     if len(preview) == 1:
+        pdfs = [p for p in images
+                if p not in preview and p.lower().endswith(".pdf")]
+        if len(pdfs) == 1:
+            return described(pdfs[0])
         return described(preview[0])
 
     # 4. One image and no ambiguity to resolve.

@@ -622,10 +622,16 @@ def match_captions(figures, charts):
 
     out = []
     for chart in charts or []:
-        figure, how = by_stem.get(_stem(chart.get("imageFile"))), "file"
+        image = str(chart.get("imageFile") or "").strip().replace("\\", "/")
+        figure, how = by_stem.get(_stem(image)), "file"
         if figure is None:
             key = _record_number_key(chart.get("number"))
             figure, how = (by_number.get(key), "number") if key else (None, None)
+        if figure is None and posixpath.dirname(image):
+            # charts/fig3/preview.png: a generic image name, but the folder
+            # carries the name the LaTeX \includegraphics used.
+            folder = posixpath.basename(posixpath.dirname(image))
+            figure, how = by_stem.get(_stem(folder)), "folder"
         if figure is None:
             continue
         display = figure["number"] if figure["kind"] == "figure" else "Table " + figure["number"]
