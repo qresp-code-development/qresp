@@ -77,7 +77,9 @@ const TableSearch = () => {
           value={query}
           name="query"
           type="text"
+          // MUI 9 reads slotProps only; a separate inputProps is ignored.
           slotProps={{
+            htmlInput: { "aria-label": "Search records by keyword" },
             input: {
               startAdornment: (
                 <InputAdornment position="start">
@@ -89,7 +91,7 @@ const TableSearch = () => {
                   position="end"
                   sx={{ visibility: query.length > 0 ? "visible" : "hidden" }}
                 >
-                  <IconButton size="small" onClick={clearSearch}>
+                  <IconButton size="small" onClick={clearSearch} aria-label="Clear the keyword search">
                     <Close sx={{ color: "text.secondary", fontSize: 18 }} />
                   </IconButton>
                 </InputAdornment>
@@ -101,7 +103,6 @@ const TableSearch = () => {
           size="small"
           variant="outlined"
           fullWidth
-          inputProps={{ "aria-label": "Search records by keyword" }}
           sx={{
             "& .MuiOutlinedInput-root": { borderRadius: 2, bgcolor: "#fff", minHeight: 44 },
           }}

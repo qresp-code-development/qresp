@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 jest.mock("axios");
@@ -183,9 +183,13 @@ describe("EditModeController", () => {
     expect(buttons).toHaveLength(2);
     expect(screen.getByTestId("save-changes-top")).toBeInTheDocument();
     expect(screen.getByTestId("save-changes-bottom")).toBeInTheDocument();
-    // The bottom one saves, and while it is saving neither can save again.
+    // The bottom one saves, and while it is saving neither can save again:
+    // both are disabled (user-event rightly refuses to click them), and even a
+    // click that got through would be ignored by the in-flight guard.
     await user.click(buttons[1]);
-    await user.click(buttons[0]);
+    expect(buttons[0]).toBeDisabled();
+    expect(buttons[1]).toBeDisabled();
+    fireEvent.click(buttons[0]);
     expect(axios.put).toHaveBeenCalledTimes(1);
     finish();
     await waitFor(() =>
