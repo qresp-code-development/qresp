@@ -407,3 +407,61 @@ export const hasEdge = (edges, from, to) =>
     const parsed = fromStoredEdge(edge);
     return parsed.from === from && parsed.to === to;
   });
+
+/**
+ * Many arrows at once: every source to every target.
+ *
+ * What the curator means by "link these to those" is the edges that make
+ * sense, so this sorts each pair rather than refusing the batch:
+ *
+ *   add      lawful, new connections, in order.
+ *   loops    pairs that would close a feedback loop. Never made silently --
+ *            a loop is a claim the curator confirms, here as anywhere.
+ *   skipped  {from, to, reason} for a box joined to itself, a pair already
+ *            connected that way (whatever the type: one fact, written once),
+ *            or anything `edgeProblem` refuses.
+ *
+ * Each pair is checked against the edges before it, so a batch can never
+ * duplicate itself, and a loop is judged against what will really exist.
+ */
+export const planLinks = (
+  sources,
+  targets,
+  knownIds,
+  existingEdges = [],
+  type = LINKS_TO
+) => {
+  const add = [];
+  const loops = [];
+  const skipped = [];
+  const seen = new Set();
+  const uniq = (list) => Array.from(new Set((list || []).filter(Boolean)));
+  uniq(sources).forEach((from) =>
+    uniq(targets).forEach((to) => {
+      const key = `${from}\u0000${to}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (from === to) {
+        skipped.push({ from, to, reason: "A node cannot be connected to itself." });
+        return;
+      }
+      const current = [...(existingEdges || []), ...add];
+      if (hasEdge(current, from, to)) {
+        skipped.push({ from, to, reason: "That connection is already there." });
+        return;
+      }
+      const edge = { from, to, type };
+      const problem = edgeProblem(edge, knownIds, current);
+      if (problem) {
+        skipped.push({ from, to, reason: problem });
+        return;
+      }
+      if (closesLoop(current, edge)) {
+        loops.push(edge);
+        return;
+      }
+      add.push(edge);
+    })
+  );
+  return { add, loops, skipped };
+};

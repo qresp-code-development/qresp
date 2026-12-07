@@ -30,6 +30,7 @@ import {
   closesLoop,
   edgeProblem,
   fromStoredEdge,
+  planLinks,
 } from "../../Utils/workflowGraph";
 import { changedUrlProblem } from "../../Utils/externalData";
 import { sectionsCollapsing } from "../../Utils/sectionCollapse";
@@ -229,6 +230,41 @@ const WorkflowInfoForm = ({ dialogOnly = false }) => {
       },
     },
     physics: false,
+    // MANY ARROWS AT ONCE: the boxes selected first, each linked to every box
+    // picked next. The same edge type and checks as one dragged arrow; loops
+    // are asked about once, for the whole batch, and pairs that cannot be
+    // linked are named rather than dropped without a word.
+    linkMany: (sources, targets) => {
+      const { add: made, loops, skipped } = planLinks(
+        sources, targets, knownIds, workflow.edges || []
+      );
+      made.forEach((edge) => addEdge(edge));
+      const summary =
+        `${made.length} connection${made.length === 1 ? "" : "s"} made.` +
+        (skipped.length
+          ? ` ${skipped.length} skipped (already connected, or a box linked to itself).`
+          : "");
+      if (loops.length) {
+        const one = loops.length === 1;
+        setAlert(
+          "Make feedback loops?",
+          `${summary} ${loops.length} more would send the workflow back to ` +
+            "something earlier in it. Qresp can keep " +
+            (one ? "it and mark it as a feedback loop." : "them and mark them as feedback loops."),
+          <RegularStyledButton
+            onClick={() => {
+              unsetAlert();
+              loops.forEach((edge) => addEdge({ ...edge, feedback: true }));
+            }}
+          >
+            Make feedback {one ? "loop" : "loops"}
+          </RegularStyledButton>
+        );
+      } else if (skipped.length) {
+        setAlert("Linked", summary, null);
+      }
+      return { made: made.length, loops: loops.length, skipped: skipped.length };
+    },
   };
 
   const data = formatData(charts, tools, heads, datasets, scripts);
@@ -381,7 +417,8 @@ const WorkflowInfoForm = ({ dialogOnly = false }) => {
             The workflow you built above, read left to right: inputs, the code
             and tools that used them, and the figures they made. Drag boxes to
             tidy the picture (positions are not saved), or draw a connection
-            the section above cannot express.
+            the section above cannot express. Shift-drag around several boxes
+            (or Ctrl/⌘-click them) to link them all at once.
           </Typography>
           <RegularStyledButton onClick={() => openExternalNode()}>
             Add external data

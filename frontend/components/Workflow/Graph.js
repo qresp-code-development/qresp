@@ -3,13 +3,27 @@ import PropTypes from "prop-types";
 
 import { Network, DataSet } from "vis-network/standalone";
 
-import { Box, Button, IconButton, Paper, Tooltip, Typography } from "@mui/material";
+import {
+  Box,
+  Button,
+  IconButton,
+  MenuItem,
+  Paper,
+  Popover,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Tooltip,
+  Typography,
+} from "@mui/material";
 import {
   AccountTree,
   AddLink,
   CenterFocusStrong,
   DeleteOutlined,
   Download,
+  Hub,
+  Tune,
   ZoomIn,
   ZoomOut,
 } from "@mui/icons-material";
@@ -18,7 +32,15 @@ import createNode, { nodeLabel } from "./Nodes";
 import createEdge from "./Edges";
 import DetailsDialog from "./Details";
 import { IdTypeMap } from "./Types";
-import { layoutWorkflow, Y_GAP } from "../../Utils/workflowLayout";
+import {
+  LAYOUT_DEFAULTS,
+  MAX_COLUMNS,
+  SPACING,
+  layoutWorkflow,
+  normalizeLayoutOptions,
+  readLayoutPrefs,
+  saveLayoutPrefs,
+} from "../../Utils/workflowLayout";
 
 import CuratorHelperContext from "../../Context/CuratorHelpers/curatorHelperContext";
 import SpotlightContext from "../../Context/Spotlight/spotlightContext";
@@ -31,10 +53,23 @@ const EDGE_STYLE = {
   width: 1.4,
 };
 
+// Curves leave a box along the way the workflow reads.
+const smoothFor = (direction) => ({
+  enabled: true,
+  type: "cubicBezier",
+  forceDirection: direction === "TB" ? "vertical" : "horizontal",
+  roundness: 0.45,
+});
+
+// A box picked as the start of "Link selected to…" is outlined dashed until
+// the link is made or cancelled.
+const SOURCE_MARK = { shapeProperties: { borderDashes: [6, 4], borderRadius: 6 } };
+const SOURCE_UNMARK = { shapeProperties: { borderDashes: false, borderRadius: 6 } };
+
 // The drawing's settings. No physics: the layout is computed (see
 // workflowLayout), so nothing drifts, nothing jiggles when a node is dragged,
 // and the same record always draws the same way.
-const getOptions = (height, manipulation) => ({
+const getOptions = (height, manipulation, direction) => ({
   height: `${height}px`,
   width: "100%",
   autoResize: true,
@@ -64,12 +99,15 @@ const getOptions = (height, manipulation) => ({
     selectionWidth: 1.2,
     // Curves computed from the two endpoints every frame, so they follow a
     // dragged node from whichever side it now sits on.
-    smooth: { enabled: true, type: "cubicBezier", forceDirection: "horizontal", roundness: 0.45 },
+    smooth: smoothFor(direction),
   },
   interaction: {
     hover: true,
     dragNodes: true,
     dragView: true,
+    // Ctrl/⌘-click adds a box to the selection; shift-drag draws a box
+    // around several (vis-network's own selection rectangle).
+    multiselect: true,
     // A page scroll must stay a page scroll; zoom is on the toolbar.
     zoomView: false,
     tooltipDelay: 250,
@@ -94,6 +132,13 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
   const [showDetails, setShowDetails] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [hasSelection, setHasSelection] = useState(false);
+  // Every node currently selected, for "Link selected to…".
+  const [selectedNodes, setSelectedNodes] = useState([]);
+  // While picking targets: the boxes the new arrows start from.
+  const [linkSources, setLinkSources] = useState(null);
+  // The curator's layout choice (columns, direction, spacing).
+  const [prefs, setPrefs] = useState(LAYOUT_DEFAULTS);
+  const [layoutAnchor, setLayoutAnchor] = useState(null);
 
   const domNode = useRef(null);
   const network = useRef(null);
@@ -102,6 +147,11 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
   // Where the curator has dragged nodes this session. Layout is presentation
   // only and never saved, but a rebuild must not throw the drags away.
   const dragged = useRef({});
+  // What the last network showed: its node set, every box's position and
+  // the view (zoom + pan). A rebuild that only changed edges -- an arrow
+  // just drawn -- puts all of it back instead of re-fitting, so the picture
+  // does not jump or zoom out under the curator's hand.
+  const carried = useRef(null);
   const lit = useRef("");
   const litWas = useRef(null);
 
@@ -110,12 +160,24 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
   const { spotlight, setSpotlight } = useContext(SpotlightContext) || {};
 
   const editable = Boolean(manipulate && manipulate.manipulation);
+  const canLinkMany = editable && typeof manipulate.linkMany === "function";
 
   const layout = useMemo(
-    () => layoutWorkflow(workflow.nodes, workflow.edges),
-    [workflow]
+    () => layoutWorkflow(workflow.nodes, workflow.edges, prefs),
+    [workflow, prefs]
   );
-  const height = Math.min(640, Math.max(340, layout.rows * Y_GAP + 150));
+  const height = Math.min(640, Math.max(340, layout.size.height + 240));
+
+  // Read after mount, not during render: the server has no storage, and the
+  // first paint must match it.
+  useEffect(() => {
+    setPrefs(readLayoutPrefs());
+  }, []);
+  const updatePrefs = (change) => {
+    const next = normalizeLayoutOptions({ ...prefs, ...change });
+    setPrefs(next);
+    saveLayoutPrefs(next);
+  };
 
   // What the boxes say, so a renamed caption updates without a rebuild.
   const labelsKey = workflow.nodes
@@ -192,11 +254,28 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
   };
 
   useEffect(() => {
+    // Same boxes as last time (only the arrows changed): keep where every
+    // box was and what the curator was looking at.
+    const nodesKey = workflow.nodes.join("\u0001");
+    const carry =
+      carried.current && carried.current.nodesKey === nodesKey ? carried.current : null;
     const nodes = new DataSet(
       workflow.nodes.map((id) =>
-        createNode(id, data, true, dragged.current[id] || layout.positions[id] || {})
+        createNode(
+          id,
+          data,
+          true,
+          (carry && carry.positions[id]) ||
+            dragged.current[id] ||
+            layout.positions[id] ||
+            {}
+        )
       )
     );
+    // A new network starts with nothing selected and nothing being linked.
+    setHasSelection(false);
+    setSelectedNodes([]);
+    setLinkSources(null);
     // Two nodes joined both ways get opposite curves so the arrows separate.
     const built = workflow.edges.map((pair) => createEdge(pair));
     const pairs = new Set(built.map((edge) => `${edge.from}\u0000${edge.to}`));
@@ -236,12 +315,17 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
     const wflow = new Network(
       domNode.current,
       { nodes, edges },
-      getOptions(height, manipulation)
+      getOptions(height, manipulation, prefs.direction)
     );
     network.current = wflow;
     nodeSet.current = nodes;
     edgeSet.current = edges;
-    fitView(false);
+    // Fit only a picture the curator has not been looking at yet.
+    if (carry) {
+      wflow.moveTo({ position: carry.position, scale: carry.scale, animation: false });
+    } else {
+      fitView(false);
+    }
 
     if (onClick) {
       wflow.on("click", (params) => {
@@ -252,14 +336,22 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
         }
       });
     }
+    // Read the selection back from the network itself: a click, a
+    // Ctrl/⌘-click, a shift-drag box and a drag all change it.
+    const syncSelection = () => {
+      const picked = wflow.getSelectedNodes();
+      setSelectedNodes(picked);
+      setHasSelection(picked.length > 0 || wflow.getSelectedEdges().length > 0);
+    };
     wflow.on("dragEnd", (params) => {
       params.nodes.forEach((id) => {
         dragged.current[id] = wflow.getPosition(id);
       });
+      syncSelection();
     });
-    wflow.on("select", (params) =>
-      setHasSelection(params.nodes.length > 0 || params.edges.length > 0)
-    );
+    wflow.on("select", syncSelection);
+    wflow.on("deselectNode", syncSelection);
+    wflow.on("deselectEdge", syncSelection);
     wflow.on("hoverNode", (params) => {
       wflow.canvas.body.container.style.cursor = "pointer";
       focusOn(params.node);
@@ -279,6 +371,12 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
 
     // One network at a time: the old one is torn down, listeners and all.
     return () => {
+      carried.current = {
+        nodesKey,
+        positions: wflow.getPositions(),
+        position: wflow.getViewPosition(),
+        scale: wflow.getScale(),
+      };
       wflow.destroy();
       if (network.current === wflow) network.current = null;
     };
@@ -311,6 +409,23 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fit]);
 
+  // A NEW LAYOUT CHOICE redraws the picture in it: every box to its new
+  // place (drags included -- the curator asked for a re-arrangement), the
+  // curves turned to match, and the view fitted. Not on mount.
+  const prefsSeen = useRef(null);
+  useEffect(() => {
+    const key = JSON.stringify(prefs);
+    if (prefsSeen.current === null || prefsSeen.current === key) {
+      prefsSeen.current = key;
+      return;
+    }
+    prefsSeen.current = key;
+    if (!network.current) return;
+    network.current.setOptions({ edges: { smooth: smoothFor(prefs.direction) } });
+    rearrange();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefs]);
+
   // POINTED AT FROM THE LIST: outline the matching box. The fill is left
   // alone -- colour is how a curator tells a Figure from a Tool at a glance.
   useEffect(() => {
@@ -338,9 +453,50 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
     if (changes.length) nodes.update(changes);
   }, [spotlight]);
 
+  const markSources = (ids, marked) => {
+    const nodes = nodeSet.current;
+    if (!nodes) return;
+    nodes.update(
+      ids
+        .filter((id) => nodes.get(id))
+        .map((id) => ({ id, ...(marked ? SOURCE_MARK : SOURCE_UNMARK) }))
+    );
+  };
+
+  // LINK SELECTED TO…: the selection becomes the sources, and the next
+  // selection is what they all link to.
+  const startLink = () => {
+    const wflow = network.current;
+    if (!wflow || !selectedNodes.length) return;
+    if (connecting) {
+      wflow.disableEditMode();
+      setConnecting(false);
+    }
+    const sources = selectedNodes.slice();
+    wflow.unselectAll();
+    setSelectedNodes([]);
+    setHasSelection(false);
+    markSources(sources, true);
+    setLinkSources(sources);
+  };
+  const cancelLink = () => {
+    if (linkSources) markSources(linkSources, false);
+    setLinkSources(null);
+  };
+  const finishLink = () => {
+    const sources = linkSources || [];
+    const targets = selectedNodes.slice();
+    cancelLink();
+    if (network.current) network.current.unselectAll();
+    setSelectedNodes([]);
+    setHasSelection(false);
+    if (sources.length && targets.length) manipulate.linkMany(sources, targets);
+  };
+
   const toggleConnect = () => {
     const wflow = network.current;
     if (!wflow) return;
+    if (linkSources) cancelLink();
     if (connecting) {
       wflow.disableEditMode();
       setConnecting(false);
@@ -378,7 +534,30 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
           backgroundSize: "18px 18px",
         }}
       >
-        {editable ? (
+        {editable && linkSources ? (
+          <Paper elevation={0} sx={{ ...panel, left: 8, p: 0.5, gap: 0.5 }}>
+            <Button
+              size="small"
+              startIcon={<Hub />}
+              variant="contained"
+              disableElevation
+              disabled={!selectedNodes.length}
+              onClick={finishLink}
+              sx={{ textTransform: "none" }}
+              data-testid="graph-link-confirm"
+            >
+              {`Link ${linkSources.length} to ${selectedNodes.length} selected`}
+            </Button>
+            <Button
+              size="small"
+              onClick={cancelLink}
+              sx={{ textTransform: "none" }}
+              data-testid="graph-link-cancel"
+            >
+              Cancel
+            </Button>
+          </Paper>
+        ) : editable ? (
           <Paper elevation={0} sx={{ ...panel, left: 8, p: 0.5, gap: 0.5 }}>
             <Button
               size="small"
@@ -391,6 +570,27 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
             >
               {connecting ? "Cancel connection" : "Draw connection"}
             </Button>
+            {canLinkMany ? (
+              <Tooltip
+                title="Select several boxes (shift-drag around them, or Ctrl/⌘-click), then pick the boxes to link them all to."
+                describeChild
+              >
+                <span>
+                  <Button
+                    size="small"
+                    startIcon={<Hub />}
+                    disabled={!selectedNodes.length}
+                    onClick={startLink}
+                    sx={{ textTransform: "none" }}
+                    data-testid="graph-link-many"
+                  >
+                    {selectedNodes.length > 1
+                      ? `Link ${selectedNodes.length} selected to…`
+                      : "Link selected to…"}
+                  </Button>
+                </span>
+              </Tooltip>
+            ) : null}
             <Button
               size="small"
               startIcon={<DeleteOutlined />}
@@ -413,14 +613,22 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
           <ToolButton title="Fit to view" onClick={() => fitView()}>
             <CenterFocusStrong fontSize="small" />
           </ToolButton>
-          <ToolButton title="Re-arrange left to right" onClick={rearrange}>
+          <ToolButton
+            title={
+              prefs.direction === "TB" ? "Re-arrange top to bottom" : "Re-arrange left to right"
+            }
+            onClick={rearrange}
+          >
             <AccountTree fontSize="small" />
+          </ToolButton>
+          <ToolButton title="Layout options" onClick={(event) => setLayoutAnchor(event.currentTarget)}>
+            <Tune fontSize="small" />
           </ToolButton>
           <ToolButton title="Download as PNG" onClick={downloadPng} disabled={empty}>
             <Download fontSize="small" />
           </ToolButton>
         </Paper>
-        {connecting ? (
+        {connecting || linkSources ? (
           <Typography
             variant="caption"
             sx={{
@@ -436,7 +644,10 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
               color: "#fff",
             }}
           >
-            Drag from one box to another to connect them.
+            {linkSources
+              ? `Linking from ${linkSources.length} box${linkSources.length === 1 ? "" : "es"} (dashed). ` +
+                "Select the boxes to link to (click, Ctrl/⌘-click or shift-drag), then press Link."
+              : "Drag from one box to another to connect them."}
           </Typography>
         ) : null}
         {empty ? (
@@ -458,6 +669,88 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
         ) : null}
         <div ref={domNode} aria-label="Workflow diagram" role="img" />
       </Box>
+      {/* LAYOUT OPTIONS. How the picture is drawn, never what it says: kept
+          in this browser, and not part of the record. */}
+      <Popover
+        open={Boolean(layoutAnchor)}
+        anchorEl={layoutAnchor}
+        onClose={() => setLayoutAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+      >
+        <Box
+          sx={{ p: 2, width: 280, display: "flex", flexDirection: "column", gap: 1.5 }}
+          data-testid="graph-layout-options"
+        >
+          <Typography variant="subtitle2">Layout</Typography>
+          <TextField
+            select
+            size="small"
+            label={prefs.direction === "TB" ? "Rows" : "Columns"}
+            value={prefs.columns}
+            onChange={(event) => updatePrefs({ columns: event.target.value })}
+            helperText="How many steps sit side by side before the workflow wraps. Auto keeps every step on one line."
+          >
+            <MenuItem value={0}>Auto</MenuItem>
+            {Array.from({ length: MAX_COLUMNS }, (_, i) => i + 1).map((n) => (
+              <MenuItem key={n} value={n}>
+                {n}
+              </MenuItem>
+            ))}
+          </TextField>
+          <Box>
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
+              Direction
+            </Typography>
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              fullWidth
+              value={prefs.direction}
+              onChange={(event, value) => value && updatePrefs({ direction: value })}
+              aria-label="Direction"
+            >
+              <ToggleButton value="LR" sx={{ textTransform: "none" }}>
+                Left to right
+              </ToggleButton>
+              <ToggleButton value="TB" sx={{ textTransform: "none" }}>
+                Top to bottom
+              </ToggleButton>
+            </ToggleButtonGroup>
+          </Box>
+          <Box>
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
+              Spacing
+            </Typography>
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              fullWidth
+              value={prefs.spacing}
+              onChange={(event, value) => value && updatePrefs({ spacing: value })}
+              aria-label="Spacing"
+            >
+              {Object.keys(SPACING).map((key) => (
+                <ToggleButton key={key} value={key} sx={{ textTransform: "none" }}>
+                  {key.charAt(0).toUpperCase() + key.slice(1)}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+          </Box>
+          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <Typography variant="caption" color="text.secondary">
+              Saved in this browser only.
+            </Typography>
+            <Button
+              size="small"
+              onClick={() => updatePrefs(LAYOUT_DEFAULTS)}
+              sx={{ textTransform: "none" }}
+            >
+              Reset
+            </Button>
+          </Box>
+        </Box>
+      </Popover>
       <style jsx global>{`
         .qresp-graph .vis-manipulation,
         .qresp-graph .vis-edit-mode,

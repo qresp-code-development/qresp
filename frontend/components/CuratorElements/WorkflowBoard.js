@@ -6,7 +6,7 @@ import { RegularStyledButton, SmallStyledButton } from "../button";
 import CuratorContext from "../../Context/Curator/curatorContext";
 import CuratorHelperContext from "../../Context/CuratorHelpers/curatorHelperContext";
 import { displayUrl, externalLabel, noteFor } from "../../Utils/externalData";
-import { figureLabel } from "../../Utils/artifactLabel";
+import { figureLabel, fileNameOf } from "../../Utils/artifactLabel";
 import {
   CHART,
   DATASET,
@@ -107,16 +107,22 @@ export const labelFor = (artifact, id) => {
   if (prefixOf(id) === CHART && artifact && figureLabel(artifact.number)) {
     return figureLabel(artifact.number);
   }
-  const named =
-    (artifact &&
-      (artifact.label ||
-        artifact.caption ||
-        artifact.packageName ||
-        artifact.programName ||
-        artifact.facilityName ||
-        artifact.readme)) ||
-    "";
-  const trimmed = String(named).trim();
+  // A script nobody has described is still called by its file -- see
+  // fileNameOf -- before it is ever "Untitled".
+  const trimmed = artifact
+    ? [
+        artifact.label,
+        artifact.caption,
+        artifact.packageName,
+        artifact.programName,
+        artifact.facilityName,
+        artifact.executableName,
+        artifact.readme,
+        fileNameOf(artifact, id),
+      ]
+        .map((value) => String(value || "").trim())
+        .find(Boolean) || ""
+    : "";
   if (trimmed) {
     return trimmed.length > 48 ? `${trimmed.slice(0, 47)}…` : trimmed;
   }

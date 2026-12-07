@@ -203,6 +203,65 @@ describe("the one workflow editor", () => {
   });
 });
 
+// Select several boxes, then link them all to several others.
+describe("linking many boxes at once", () => {
+  afterEach(() => jest.resetAllMocks());
+
+  it("makes one generic arrow per new pair, and nothing else", () => {
+    const { addEdge, setAlert } = mount([]);
+    captured.manipulate.linkMany(["d0", "h0"], ["s0", "s1"]);
+    expect(addEdge.mock.calls.map(([edge]) => edge)).toEqual([
+      { from: "d0", to: "s0", type: "links_to" },
+      { from: "d0", to: "s1", type: "links_to" },
+      { from: "h0", to: "s0", type: "links_to" },
+      { from: "h0", to: "s1", type: "links_to" },
+    ]);
+    // Nothing to report when everything was made.
+    expect(setAlert).not.toHaveBeenCalled();
+  });
+
+  it("skips duplicates and self-links, and says so", () => {
+    const { addEdge, setAlert } = mount([
+      { from: "s0", to: "c0", type: "links_to" },
+    ]);
+    captured.manipulate.linkMany(["s0", "s1"], ["c0", "s1"]);
+    expect(addEdge.mock.calls.map(([edge]) => edge)).toEqual([
+      { from: "s0", to: "s1", type: "links_to" },
+      { from: "s1", to: "c0", type: "links_to" },
+    ]);
+    expect(setAlert).toHaveBeenCalledWith(
+      "Linked",
+      expect.stringMatching(/2 connections made\. 2 skipped/),
+      null
+    );
+  });
+
+  it("asks once before closing loops, and marks them when told", () => {
+    const { addEdge, setAlert, unsetAlert } = mount([
+      { from: "s0", to: "s1", type: "links_to" },
+    ]);
+    captured.manipulate.linkMany(["s1"], ["s0", "c0"]);
+    expect(addEdge.mock.calls.map(([edge]) => edge)).toEqual([
+      { from: "s1", to: "c0", type: "links_to" },
+    ]);
+    expect(setAlert).toHaveBeenCalledWith(
+      "Make feedback loops?",
+      expect.stringMatching(/feedback loop/i),
+      expect.anything()
+    );
+
+    const action = setAlert.mock.calls[0][2];
+    action.props.onClick();
+    expect(unsetAlert).toHaveBeenCalled();
+    expect(addEdge).toHaveBeenLastCalledWith({
+      from: "s1",
+      to: "s0",
+      type: "links_to",
+      feedback: true,
+    });
+  });
+});
+
 // How a stored edge is handed to the drawing.
 describe("what the graph is told about an edge", () => {
   it("passes a legacy pair through as the arrow it always was", () => {
