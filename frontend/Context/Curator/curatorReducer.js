@@ -20,11 +20,12 @@ import {
   UNLINK,
   SET_NODES,
   SET_EDGES,
+  SET_WORKFLOW_POSITIONS,
   SET_DOCUMENTATION,
 } from "../types";
 
 import { getNodeNumber, reduceEdgeNodeId } from "../../Utils/graph";
-import { closesLoop, edgeProblem } from "../../Utils/workflowGraph";
+import { cleanPositions, closesLoop, edgeProblem } from "../../Utils/workflowGraph";
 import { connectionEdge, isRowScoped } from "../../Utils/connectionIntent";
 
 // Ids are minted against the list as it exists at dispatch time, so a batch
@@ -46,6 +47,7 @@ const mintIds = (existing, listType, values) => {
 };
 
 const ARTIFACT_LISTS = ["charts", "scripts", "datasets", "tools", "heads"];
+
 
 // The workflow's node list is every artifact id, in ARTIFACT_LISTS order
 // (the same order CuratorState's sync effect uses). It is updated in the
@@ -165,15 +167,29 @@ const reduce = (state, action) => {
         )
         .map((edge) => reduceEdgeNodeId(node_number_to_delete, prefix, edge));
 
+      const kept = state[action.payload.type].filter((el) => el.id != action.payload.id);
+      // Saved box positions follow their box through the renumbering.
+      const deleteWorkflow = { ...state.workflow, edges: newEdges };
+      if (state.workflow.positions) {
+        const renamed = {};
+        kept.forEach((el, i) => {
+          renamed[el.id] = `${prefix}${i}`;
+        });
+        const positions = {};
+        Object.entries(state.workflow.positions).forEach(([id, pos]) => {
+          if (id === action.payload.id) return;
+          positions[id.charAt(0) === prefix ? renamed[id] || id : id] = pos;
+        });
+        if (Object.keys(positions).length) deleteWorkflow.positions = positions;
+        else delete deleteWorkflow.positions;
+      }
       return {
         ...state,
-        [action.payload.type]: state[action.payload.type]
-          .filter((el) => el.id != action.payload.id)
-          .map((el, i) => ({
-            ...el,
-            id: `${prefix}${i}`,
-          })),
-        workflow: { ...state.workflow, edges: newEdges },
+        [action.payload.type]: kept.map((el, i) => ({
+          ...el,
+          id: `${prefix}${i}`,
+        })),
+        workflow: deleteWorkflow,
       };
 
     // A whole folder import as ONE change: records of several kinds plus the
@@ -223,6 +239,14 @@ const reduce = (state, action) => {
         ...state,
         workflow: { ...state.workflow, nodes: [...action.payload] },
       };
+    // Replaces the whole map; an empty one means "use the automatic layout".
+    case SET_WORKFLOW_POSITIONS: {
+      const positions = cleanPositions(action.payload);
+      const workflow = { ...state.workflow };
+      if (Object.keys(positions).length) workflow.positions = positions;
+      else delete workflow.positions;
+      return { ...state, workflow };
+    }
     case SET_EDGES:
       return {
         ...state,

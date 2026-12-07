@@ -465,3 +465,16 @@ export const planLinks = (
   );
   return { add, loops, skipped };
 };
+
+// Workflow box positions as saved with a record ({id: {x, y}}), with
+// finite, whole-pixel numbers only. Anything else is dropped.
+export const cleanPositions = (positions) => {
+  const clean = {};
+  if (!positions || typeof positions !== "object" || Array.isArray(positions)) return clean;
+  Object.entries(positions).forEach(([id, pos]) => {
+    const x = pos && pos.x;
+    const y = pos && pos.y;
+    if (id && Number.isFinite(x) && Number.isFinite(y)) clean[id] = { x: Math.round(x), y: Math.round(y) };
+  });
+  return clean;
+};

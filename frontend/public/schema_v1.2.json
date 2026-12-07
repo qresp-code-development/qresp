@@ -939,6 +939,20 @@
             "examples": ["s4", "s9"],
             "pattern": "^[\\s\\S]*$"
           }
+        },
+        "positions": {
+          "$id": "#/properties/workflow/properties/positions",
+          "type": ["object", "null"],
+          "title": "Box positions",
+          "description": "Optional. Where the curator placed each workflow box, keyed by artifact id: {\"c0\": {\"x\": 120, \"y\": -40}}. Absent means the automatic layout. Presentation only.",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["x", "y"],
+            "properties": {
+              "x": { "type": "number" },
+              "y": { "type": "number" }
+            }
+          }
         }
       }
     }

@@ -29,6 +29,7 @@ import {
   LINKS_TO,
   closesLoop,
   edgeProblem,
+  cleanPositions,
   fromStoredEdge,
   planLinks,
 } from "../../Utils/workflowGraph";
@@ -61,6 +62,10 @@ export const workflowSignature = (workflow) =>
     edges: ((workflow && workflow.edges) || [])
       .map((edge) => JSON.stringify(fromStoredEdge(edge)))
       .sort(),
+    // A moved box is a change to save, like a new arrow.
+    positions: Object.entries(cleanPositions(workflow && workflow.positions))
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([id, { x, y }]) => `${id}:${x},${y}`),
   });
 
 const readSaved = () => {
@@ -88,6 +93,7 @@ const WorkflowInfoForm = ({ dialogOnly = false }) => {
     edit,
     del,
     setEdges,
+    setWorkflowPositions,
   } = useContext(CuratorContext);
 
   const {
@@ -234,6 +240,8 @@ const WorkflowInfoForm = ({ dialogOnly = false }) => {
     // picked next. The same edge type and checks as one dragged arrow; loops
     // are asked about once, for the whole batch, and pairs that cannot be
     // linked are named rather than dropped without a word.
+    // Every drag in the picture: where each box now is, saved with the record.
+    onPositions: (positions) => setWorkflowPositions && setWorkflowPositions(positions),
     linkMany: (sources, targets) => {
       const { add: made, loops, skipped } = planLinks(
         sources, targets, knownIds, workflow.edges || []
@@ -401,7 +409,7 @@ const WorkflowInfoForm = ({ dialogOnly = false }) => {
         {/* The ordinary path is "Organize figures and resources" above: the
             figure is the root and the connections are made for you. This is
             the picture of the result, and the place to draw a connection that
-            section cannot express. Layout is presentation only, never saved.
+            section cannot express. Where boxes are dragged is saved (workflow.positions).
             The board that used to live here moved into that section -- two
             button-driven editors side by side were two ways to do one thing. */}
         <Box
@@ -416,9 +424,10 @@ const WorkflowInfoForm = ({ dialogOnly = false }) => {
           <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
             The workflow you built above, read left to right: inputs, the code
             and tools that used them, and the figures they made. Drag boxes to
-            tidy the picture (positions are not saved), or draw a connection
-            the section above cannot express. Shift-drag around several boxes
-            (or Ctrl/⌘-click them) to link them all at once.
+            arrange the picture -- where you leave them is saved with the
+            record -- or draw a connection the section above cannot express.
+            Shift + drag around several boxes (or Ctrl/⌘ + click them) to move
+            or link them all at once.
           </Typography>
           <RegularStyledButton onClick={() => openExternalNode()}>
             Add external data

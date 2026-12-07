@@ -30,6 +30,7 @@ import {
 
 import createNode, { nodeLabel } from "./Nodes";
 import createEdge from "./Edges";
+import { graphHints } from "./hints";
 import DetailsDialog from "./Details";
 import { IdTypeMap } from "./Types";
 import {
@@ -108,14 +109,20 @@ const getOptions = (height, manipulation, direction) => ({
     // Ctrl/⌘-click adds a box to the selection; shift-drag draws a box
     // around several (vis-network's own selection rectangle).
     multiselect: true,
-    // A page scroll must stay a page scroll; zoom is on the toolbar.
-    zoomView: false,
+    // The wheel zooms while the pointer is over the picture (up = in,
+    // down = out); elsewhere the page scrolls as usual. Clamped below.
+    zoomView: true,
+    zoomSpeed: 0.6,
     tooltipDelay: 250,
     navigationButtons: false,
     keyboard: false,
   },
   manipulation: manipulation || { enabled: false },
 });
+
+const NO_POSITIONS = {};
+const MIN_SCALE = 0.3;
+const MAX_SCALE = 2.5;
 
 const ToolButton = ({ title, onClick, children, disabled }) => (
   <Tooltip title={title} describeChild>
@@ -144,8 +151,10 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
   const network = useRef(null);
   const nodeSet = useRef(null);
   const edgeSet = useRef(null);
-  // Where the curator has dragged nodes this session. Layout is presentation
-  // only and never saved, but a rebuild must not throw the drags away.
+  // Where the reader has dragged nodes this session, so a rebuild keeps
+  // them. In the curator (manipulate.onPositions) every drag is also handed
+  // up and SAVED with the workflow (workflow.positions), and the record page
+  // draws the boxes where the curator left them.
   const dragged = useRef({});
   // What the last network showed: its node set, every box's position and
   // the view (zoom + pan). A rebuild that only changed edges -- an arrow
@@ -161,10 +170,17 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
 
   const editable = Boolean(manipulate && manipulate.manipulation);
   const canLinkMany = editable && typeof manipulate.linkMany === "function";
+  const onPositions =
+    editable && typeof manipulate.onPositions === "function" ? manipulate.onPositions : null;
+  const saved = workflow.positions || NO_POSITIONS;
+  const hasSaved = Object.keys(saved).length > 0;
 
   const layout = useMemo(
     () => layoutWorkflow(workflow.nodes, workflow.edges, prefs),
-    [workflow, prefs]
+    // Not on workflow itself: a moved box (workflow.positions) changes
+    // nothing about the automatic layout.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [workflow.nodes, workflow.edges, prefs]
   );
   const height = Math.min(640, Math.max(340, layout.size.height + 240));
 
@@ -173,7 +189,12 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
   useEffect(() => {
     setPrefs(readLayoutPrefs());
   }, []);
+  // Set by the curator's own layout choice, so only THAT re-arranges the
+  // boxes -- not the stored choice being read back on load, which would
+  // throw away the positions saved with the record.
+  const prefsByUser = useRef(false);
   const updatePrefs = (change) => {
+    prefsByUser.current = true;
     const next = normalizeLayoutOptions({ ...prefs, ...change });
     setPrefs(next);
     saveLayoutPrefs(next);
@@ -192,11 +213,14 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
     });
   };
 
+  // Back to the automatic layout. In the curator that also clears the saved
+  // positions, so the record shows what the curator now sees.
   const rearrange = () => {
     const wflow = network.current;
     if (!wflow) return;
     dragged.current = {};
     Object.entries(layout.positions).forEach(([id, pos]) => wflow.moveNode(id, pos.x, pos.y));
+    if (onPositions) onPositions({});
     fitView();
   };
 
@@ -204,7 +228,7 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
     const wflow = network.current;
     if (!wflow) return;
     wflow.moveTo({
-      scale: Math.min(2.5, Math.max(0.3, wflow.getScale() * factor)),
+      scale: Math.min(MAX_SCALE, Math.max(MIN_SCALE, wflow.getScale() * factor)),
       animation: { duration: 200, easingFunction: "easeInOutQuad" },
     });
   };
@@ -267,6 +291,7 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
           true,
           (carry && carry.positions[id]) ||
             dragged.current[id] ||
+            saved[id] ||
             layout.positions[id] ||
             {}
         )
@@ -347,7 +372,15 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
       params.nodes.forEach((id) => {
         dragged.current[id] = wflow.getPosition(id);
       });
+      // A box (or a selected group) was moved: save where EVERY box is now,
+      // so the record reproduces the picture exactly.
+      if (onPositions && params.nodes.length) onPositions(wflow.getPositions());
       syncSelection();
+    });
+    // Wheel zoom stays within the toolbar's range.
+    wflow.on("zoom", ({ scale }) => {
+      const clamped = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
+      if (clamped !== scale) wflow.moveTo({ scale: clamped, animation: false });
     });
     wflow.on("select", syncSelection);
     wflow.on("deselectNode", syncSelection);
@@ -380,8 +413,10 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
       wflow.destroy();
       if (network.current === wflow) network.current = null;
     };
+    // Not on workflow itself: saving a moved box (workflow.positions) must
+    // not tear down the picture the curator is dragging in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workflow, onClick, editable, height]);
+  }, [workflow.nodes, workflow.edges, onClick, editable, height]);
 
   // Renamed artifacts: relabel in place.
   useEffect(() => {
@@ -405,7 +440,10 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
       firstFit.current = false;
       return;
     }
-    rearrange();
+    // Asked for after adding external data: keep a picture the curator has
+    // arranged and just bring everything into view.
+    if (hasSaved) fitView();
+    else rearrange();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fit]);
 
@@ -422,7 +460,17 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
     prefsSeen.current = key;
     if (!network.current) return;
     network.current.setOptions({ edges: { smooth: smoothFor(prefs.direction) } });
-    rearrange();
+    if (prefsByUser.current) {
+      prefsByUser.current = false;
+      rearrange();
+      return;
+    }
+    // The stored choice, read on load: lay out only the boxes nobody placed.
+    const wflow = network.current;
+    Object.entries(layout.positions).forEach(([id, pos]) => {
+      if (!saved[id] && !dragged.current[id]) wflow.moveNode(id, pos.x, pos.y);
+    });
+    fitView(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefs]);
 
@@ -669,6 +717,20 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
         ) : null}
         <div ref={domNode} aria-label="Workflow diagram" role="img" />
       </Box>
+      <Typography
+        component="p"
+        variant="caption"
+        color="text.secondary"
+        sx={{ mt: 0.75, lineHeight: 1.6 }}
+        data-testid="graph-hints"
+      >
+        {graphHints({ savesPositions: Boolean(onPositions) }).map((hint, i) => (
+          <Fragment key={hint}>
+            {i ? <Box component="span" sx={{ mx: 0.75, color: "divider" }}>·</Box> : null}
+            <Box component="span" sx={{ whiteSpace: "nowrap" }}>{hint}</Box>
+          </Fragment>
+        ))}
+      </Typography>
       {/* LAYOUT OPTIONS. How the picture is drawn, never what it says: kept
           in this browser, and not part of the record. */}
       <Popover
