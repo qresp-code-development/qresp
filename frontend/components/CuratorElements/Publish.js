@@ -1,8 +1,8 @@
-import { useContext, useState, Fragment } from "react";
+import { useContext, useRef, useState, Fragment } from "react";
 import axios from "axios";
 import Router from "next/router";
-import { Box, Button, Paper, Typography } from "@mui/material";
-import { Save, Visibility } from "@mui/icons-material";
+import { Box, Button, CircularProgress, Paper, Typography } from "@mui/material";
+import { CheckCircle, Save, Visibility } from "@mui/icons-material";
 
 import Ajv from "ajv";
 
@@ -10,6 +10,7 @@ import { RegularStyledButton } from "../button";
 import { convertStatetoReqSchema } from "../../Utils/model";
 import { getServer } from "../../Utils/utils";
 import { deleteServerDraft } from "../../Utils/serverDrafts";
+import { fromAjvErrors, fromServerMessage } from "../../Utils/publishErrors";
 
 import Schema from "../../public/schema_v1.2.json";
 import CuratorContext from "../../Context/Curator/curatorContext";
@@ -17,6 +18,7 @@ import CuratorHelperContext from "../../Context/CuratorHelpers/curatorHelperCont
 import ServerContext from "../../Context/Servers/serverContext";
 import AlertContext from "../../Context/Alert/alertContext";
 import LoadingContext from "../../Context/Loading/loadingContext";
+import PublishErrorsContext from "../../Context/PublishErrors/publishErrorsContext";
 import { saveThenPreview } from "./TopActions";
 
 // `$id`/`id` anchors removed; property schemas NAMED "id" are kept (their
@@ -64,25 +66,59 @@ const validate = (editing, metadata) => {
   const check = publishSchemaValidator();
   if (check) {
     if (!check(metadata)) {
+      // Each error names its section and what to change; the curator page
+      // also outlines those sections in red (SectionErrorBox).
+      const details = fromAjvErrors(check.errors);
       return {
         valid: false,
-        errors: [
-          <Fragment key="schema">
-            <strong>The record does not match the publishing format:</strong>
-            <ul>
-              {(check.errors || []).slice(0, 8).map((error, i) => (
-                <li key={i}>
-                  {`${error.instancePath || "record"} ${error.message}`}
-                </li>
-              ))}
-            </ul>
-          </Fragment>,
-        ],
+        details,
+        errors: [<PublishErrorList key="schema" details={details} />],
       };
     }
   }
 
-  return { valid: true, errors: [] };
+  return { valid: true, errors: [], details: [] };
+};
+
+// What stopped a publish, grouped by curator section, each with a link that
+// scrolls to the (red-outlined) section.
+export const PublishErrorList = ({ details }) => {
+  const groups = [];
+  (details || []).slice(0, 12).forEach((error) => {
+    let group = groups.find((g) => g.section === error.section);
+    if (!group) {
+      group = { section: error.section, sectionId: error.sectionId, messages: [] };
+      groups.push(group);
+    }
+    group.messages.push(error.message);
+  });
+  const goTo = (id) => {
+    const node = id && typeof document !== "undefined" && document.getElementById(id);
+    if (node && node.scrollIntoView) node.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  return (
+    <div style={{ textAlign: "left" }}>
+      <p style={{ marginTop: 0 }}>
+        Fix the {groups.length === 1 ? "section" : "sections"} below (outlined
+        in red on the page), then try again.
+      </p>
+      {groups.map((group) => (
+        <div key={group.section} style={{ marginBottom: 8 }}>
+          <strong>{group.section}</strong>
+          {group.sectionId ? (
+            <Button size="small" onClick={() => goTo(group.sectionId)} sx={{ ml: 1, textTransform: "none" }}>
+              Go to section
+            </Button>
+          ) : null}
+          <ul style={{ margin: "2px 0 0", paddingLeft: 20 }}>
+            {group.messages.map((message, i) => (
+              <li key={i}>{message}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
 };
 
 // Reused by the edit flow (EditMode.js) so create and edit validate alike.
@@ -110,14 +146,15 @@ const makePublishRequest = (
   hideLoader,
   draft = {}
 ) => {
-  const { activeDraftId, clearActiveDraft } = draft;
+  const { activeDraftId, clearActiveDraft, onPublished, onErrors } = draft;
   showLoader();
-  axios
+  return axios
     .post(getServer() + "/api/publish", paper)
     .then((res) => {
       // The record is live as soon as this returns, so the account draft it
       // came from can be deleted right away -- still only on request.
       const id = res.data && res.data.id;
+      if (onPublished) onPublished(id || true);
       const removeDraft = () => {
         deleteServerDraft(activeDraftId)
           .then(() => {
@@ -172,13 +209,22 @@ const makePublishRequest = (
     .catch((err) => {
       console.error(err);
       const message = getPublishErrorMessage(err);
+      // A format error from the server names the field it is about: point
+      // at the section, like the check made before sending.
+      const details = fromServerMessage(message);
+      if (details.length) {
+        if (onErrors) onErrors(details);
+        setAlert("Your record was not published", <PublishErrorList details={details} />, null);
+        return;
+      }
       setAlert(
-        "Error !",
-        <p>
-          We're very sorry but there was an error publishing the paper!, Please
-          try again
+        "Your record was not published",
+        <p style={{ textAlign: "left" }}>
+          Nothing was published, so it is safe to press Publish again.
+          {activeDraftId ? " Your work is saved as a draft in your account." : ""}
           <br />
-          {message && `Error Message: ${message}`}
+          <br />
+          {message && `What the server said: ${message}`}
         </p>,
         null
       );
@@ -201,6 +247,13 @@ const Publish = () => {
   const { setAlert } = useContext(AlertContext);
   const { showLoader, hideLoader } = useContext(LoadingContext);
   const [draftSaving, setDraftSaving] = useState(false);
+  const { setErrors, clearErrors } = useContext(PublishErrorsContext);
+  // ONE PUBLISH PER CLICK SERIES. A ref, not state: three quick clicks all
+  // run before React re-renders the disabled button, and each one used to
+  // publish another copy of the record.
+  const publishing = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [publishedId, setPublishedId] = useState(null);
 
   const onPreview = () =>
     saveThenPreview({
@@ -237,29 +290,62 @@ const Publish = () => {
       .finally(() => setDraftSaving(false));
   };
 
-  const onClick = () => {
-    // Everything on the page, including sections still open for editing.
-    const current = collectDraftState ? collectDraftState() : metadata;
-    const paper = convertStatetoReqSchema(current, selectedHttp);
-    const isValid = validate(editing, paper);
-    if (!isValid.valid) {
-      setAlert(
-        "Something's missing",
-        <Fragment>
-          {isValid.errors.map((el, i) => (
-            <div key={i}>{el}</div>
-          ))}
-        </Fragment>,
-        null
-      );
-      return;
-    }
+  const onClick = async () => {
+    if (publishing.current || publishedId) return;
+    publishing.current = true;
+    setBusy(true);
+    clearErrors();
+    try {
+      // Everything on the page, including sections still open for editing.
+      const current = collectDraftState ? collectDraftState() : metadata;
+      const paper = convertStatetoReqSchema(current, selectedHttp);
+      const isValid = validate(editing, paper);
+      if (!isValid.valid) {
+        setErrors(isValid.details);
+        setAlert(
+          "Your record was not published",
+          <Fragment>
+            {isValid.errors.map((el, i) => (
+              <div key={i}>{el}</div>
+            ))}
+          </Fragment>,
+          null
+        );
+        return;
+      }
 
-    makePublishRequest(paper, setAlert, showLoader, hideLoader, {
-      activeDraftId,
-      clearActiveDraft,
-    });
+      // The draft is saved automatically -- nothing to ask. If publishing
+      // then fails, the work is safe in Account > My drafts; if saving
+      // fails, publishing goes ahead anyway.
+      let draftId = activeDraftId;
+      if (saveDraftToServer) {
+        try {
+          const title =
+            (getDraftTitle && getDraftTitle()) ||
+            (metadata.referenceInfo && metadata.referenceInfo.title) ||
+            "Untitled draft";
+          draftId = (await saveDraftToServer(title)) || draftId;
+        } catch (e) {
+          // Not signed in, or the server is down: publish will say which.
+        }
+      }
+
+      await makePublishRequest(paper, setAlert, showLoader, hideLoader, {
+        activeDraftId: draftId,
+        clearActiveDraft,
+        onPublished: setPublishedId,
+        onErrors: setErrors,
+      });
+    } finally {
+      publishing.current = false;
+      setBusy(false);
+    }
   };
+
+  const recordHref =
+    publishedId && publishedId !== true
+      ? `/paperdetails/${encodeURIComponent(publishedId)}?server=${getServer()}`
+      : null;
 
   return (
     <Box sx={{ mt: 5, mb: 4 }}>
@@ -284,16 +370,20 @@ const Publish = () => {
         }}
       >
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-          Nothing is required: publish what you have now, even if it is just
-          the data, and fill in the details later by editing the record.
-          Anything typed in a section you have not saved is included. After
-          submitting, you&rsquo;ll receive an email with a verification link.
+          {publishedId
+            ? "This record is published. To change it, open it and choose Edit; pressing Publish again is not needed."
+            : "Nothing is required: publish what you have now, even if it is just the data, and fill in the details later by editing the record. Anything typed in a section you have not saved is included, and your draft is saved automatically. One click publishes the record straight away."}
         </Typography>
         <Button
           fullWidth
           variant="contained"
           size="large"
           onClick={onClick}
+          disabled={busy || Boolean(publishedId)}
+          aria-busy={busy}
+          startIcon={
+            busy ? <CircularProgress size={18} color="inherit" /> : publishedId ? <CheckCircle /> : null
+          }
           sx={{
             bgcolor: "#800000",
             "&:hover": { bgcolor: "#9a0000" },
@@ -304,8 +394,19 @@ const Publish = () => {
             borderRadius: 2,
           }}
         >
-          Publish
+          {busy ? "Publishing…" : publishedId ? "Published" : "Publish"}
         </Button>
+        {recordHref ? (
+          <Button
+            fullWidth
+            variant="outlined"
+            component="a"
+            href={recordHref}
+            sx={{ mt: 1.5, color: "#800000", borderColor: "rgba(128,0,0,0.5)", borderRadius: 2 }}
+          >
+            View the published record
+          </Button>
+        ) : null}
         <Box
           sx={{
             display: "grid",

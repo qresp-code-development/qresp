@@ -37,6 +37,8 @@ import WorkflowInfoElement from "../components/CuratorElements/WorkflowElement";
 import LicenseInfoElement from "../components/CuratorElements/LicenseElement";
 import FileTree from "../components/FileTree";
 import Publish from "../components/CuratorElements/Publish";
+import SectionErrorBox from "../components/CuratorElements/SectionErrorBox";
+import { PublishErrorsState } from "../Context/PublishErrors/publishErrorsContext";
 import EditModeController from "../components/CuratorElements/EditMode";
 import WorkTypeChooser, { WorkTypeBadge } from "../components/CuratorElements/WorkTypeChooser";
 import { WORK_TYPES, workTypeInfo } from "../Utils/workTypes";
@@ -414,6 +416,7 @@ const curator = () => {
       draftKey={editId ? null : CURATOR_DRAFT_KEY}
       autoResumeDraft={!editId && !draftId && autoResumeDraft}
     >
+      <PublishErrorsState>
       <CuratorHelperState>
         <LoadedDraftSaver />
         <SourceTreeState>
@@ -516,19 +519,19 @@ const curator = () => {
                     {/* Order follows the guided setup: who, the paper, where
                         its files are, then what is in them. Each section has
                         an anchor the setup's Edit / Change links scroll to. */}
-                    <Box id="curate-curator" sx={{ scrollMarginTop: 96 }}><CuratorElement /></Box>
-                    <Box id="curate-reference" sx={{ scrollMarginTop: 96 }}><ReferenceInfoElement /></Box>
-                    <Box id="curate-fileserver" sx={{ scrollMarginTop: 96 }}><FileServerElement /></Box>
+                    <SectionErrorBox id="curate-curator"><CuratorElement /></SectionErrorBox>
+                    <SectionErrorBox id="curate-reference"><ReferenceInfoElement /></SectionErrorBox>
+                    <SectionErrorBox id="curate-fileserver"><FileServerElement /></SectionErrorBox>
                     {/* ONE section, replacing four: the figure is the root and
                         the datasets, scripts and tools hang off it. Directly
                         after the file server path, because that path is what
                         "Import from RCC" reads. */}
-                    <Box id="curate-figures" sx={{ scrollMarginTop: 96 }}><FigureWorkspace /></Box>
-                    <Box id="curate-paperinfo" sx={{ scrollMarginTop: 96 }}><PaperInfoElement /></Box>
+                    <SectionErrorBox id="curate-figures"><FigureWorkspace /></SectionErrorBox>
+                    <SectionErrorBox id="curate-paperinfo"><PaperInfoElement /></SectionErrorBox>
                     {/* A picture of what the figures section produced. */}
-                    <WorkflowInfoElement />
-                    <DocumentationInfoElement />
-                    <LicenseInfoElement />
+                    <SectionErrorBox id="curate-workflow"><WorkflowInfoElement /></SectionErrorBox>
+                    <SectionErrorBox id="curate-documentation"><DocumentationInfoElement /></SectionErrorBox>
+                    <SectionErrorBox id="curate-license"><LicenseInfoElement /></SectionErrorBox>
                     {!editMode && <Box id="curate-publish" sx={{ scrollMarginTop: 96 }}><Publish /></Box>}
                   </CuratorFormsRemounter>
                   </WorkTypeGate>
@@ -538,6 +541,7 @@ const curator = () => {
           </Container>
         </SourceTreeState>
       </CuratorHelperState>
+      </PublishErrorsState>
     </CuratorState>
   );
 };

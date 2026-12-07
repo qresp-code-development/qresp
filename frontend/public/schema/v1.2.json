@@ -69,7 +69,7 @@
             "examples": [
               " Experimental PE spectrum of a 1 M solution of NaCl and molecular orbitals of a single water molecule corresponding to specific bands in the spectrum. The background due to secondary electrons has been subtracted following ref 11. The sharp peak at 12.6 eV arises from ionization of the 1b1 orbital of gas-phase water."
             ],
-            "pattern": "^(.*)$"
+            "pattern": "^[\\s\\S]*$"
           },
           "extraChartFields": {
             "$id": "#/properties/charts/items/properties/extraChartFields",
@@ -109,7 +109,7 @@
               "title": "The Items Schema",
               "default": "",
               "examples": ["charts/figure1/winter_exp.txt"],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             }
           },
           "id": {
@@ -118,7 +118,7 @@
             "title": "The Id Schema",
             "default": "",
             "examples": ["c0"],
-            "pattern": "^(.*)$"
+            "pattern": "^[\\s\\S]*$"
           },
           "imageFile": {
             "$id": "#/properties/charts/items/properties/imageFile",
@@ -126,7 +126,7 @@
             "title": "The Imagefile Schema",
             "default": "",
             "examples": ["charts/figure1/fig1.png"],
-            "pattern": "^(.*)$"
+            "pattern": "^[\\s\\S]*$"
           },
           "notebookFile": {
             "$id": "#/properties/charts/items/properties/notebookFile",
@@ -134,7 +134,7 @@
             "title": "The Notebookfile Schema",
             "default": "",
             "examples": ["charts/figure1/plot.ipynb"],
-            "pattern": "^(.*)$"
+            "pattern": "^[\\s\\S]*$"
           },
           "number": {
             "$id": "#/properties/charts/items/properties/number",
@@ -142,7 +142,7 @@
             "title": "The Number Schema",
             "default": "",
             "examples": ["1"],
-            "pattern": "^(.*)$"
+            "pattern": "^[\\s\\S]*$"
           },
           "properties": {
             "$id": "#/properties/charts/items/properties/properties",
@@ -157,7 +157,7 @@
                 "electron binding energy",
                 "photo-electron spectrum"
               ],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             }
           }
         }
@@ -173,7 +173,7 @@
         "title": "The Items Schema",
         "default": "",
         "examples": ["MICCoM"],
-        "pattern": "^(.*)$"
+        "pattern": "^[\\s\\S]*$"
       }
     },
     "datasets": {
@@ -196,7 +196,7 @@
               "title": "The Items Schema",
               "default": "",
               "examples": ["www.example.com"],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             }
           },
           "extraDatasetFields": {
@@ -236,7 +236,7 @@
               "title": "The Items Schema",
               "default": "",
               "examples": ["charts/figure1"],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             }
           },
           "id": {
@@ -245,7 +245,7 @@
             "title": "The Id Schema",
             "default": "",
             "examples": ["d0"],
-            "pattern": "^(.*)$"
+            "pattern": "^[\\s\\S]*$"
           },
           "readme": {
             "$id": "#/properties/datasets/items/properties/readme",
@@ -255,7 +255,7 @@
             "examples": [
               "Processed experimental spectrum from Winters and Siedel and orbital image files -- processing of experimental data unknown"
             ],
-            "pattern": "^(.*)$"
+            "pattern": "^[\\s\\S]*$"
           }
         },
         "required": ["files", "id"]
@@ -282,7 +282,7 @@
               "title": "The Items Schema",
               "default": "",
               "examples": [""],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             }
           },
           "id": {
@@ -291,7 +291,7 @@
             "title": "The Id Schema",
             "default": "",
             "examples": ["h0"],
-            "pattern": "^(.*)$"
+            "pattern": "^[\\s\\S]*$"
           },
           "readme": {
             "$id": "#/properties/heads/items/properties/readme",
@@ -299,7 +299,7 @@
             "title": "The Readme Schema",
             "default": "",
             "examples": ["Experimental setup info"],
-            "pattern": "^(.*)$"
+            "pattern": "^[\\s\\S]*$"
           }
         }
       }
@@ -316,7 +316,7 @@
           "title": "The Projectname Schema",
           "default": "",
           "examples": ["jacs.6b00225"],
-          "pattern": "^(.*)$"
+          "pattern": "^[\\s\\S]*$"
         },
         "doi": {
           "$id": "#/properties/info/properties/doi",
@@ -333,7 +333,7 @@
           "examples": [
             "https://www.globus.org/app/transfer?origin_id=72277ed4-1ad3-11e7-bbe1-22000b9a448b&origin_path=jacs.6b00225"
           ],
-          "pattern": "^(.*)$"
+          "pattern": "^[\\s\\S]*$"
         },
         "fileServerPath": {
           "$id": "#/properties/info/properties/fileServerPath",
@@ -341,7 +341,7 @@
           "title": "The Fileserverpath Schema",
           "default": "",
           "examples": ["http://notebook.rcc.uchicago.edu/files/jacs.6b00225"],
-          "pattern": "^(.*)$"
+          "pattern": "^[\\s\\S]*$"
         },
         "gitPath": {
           "$id": "#/properties/info/properties/gitPath",
@@ -361,7 +361,7 @@
               "title": "The Affiliation Schema",
               "default": "",
               "examples": [""],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             },
             "emailId": {
               "$id": "#/properties/info/properties/insertedBy/properties/emailId",
@@ -369,7 +369,7 @@
               "title": "The Emailid Schema",
               "default": "",
               "examples": [""],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             },
             "firstName": {
               "$id": "#/properties/info/properties/insertedBy/properties/firstName",
@@ -377,7 +377,7 @@
               "title": "The Firstname Schema",
               "default": "",
               "examples": ["Jonathan"],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             },
             "lastName": {
               "$id": "#/properties/info/properties/insertedBy/properties/lastName",
@@ -385,7 +385,7 @@
               "title": "The Lastname Schema",
               "default": "",
               "examples": ["Skone"],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             },
             "middleName": {
               "$id": "#/properties/info/properties/insertedBy/properties/middleName",
@@ -393,7 +393,7 @@
               "title": "The Middlename Schema",
               "default": "",
               "examples": ["H."],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             }
           },
           "required": ["firstName", "lastName", "emailId"]
@@ -404,7 +404,7 @@
           "title": "The Notebookfile Schema",
           "default": "",
           "examples": ["Main.ipynb"],
-          "pattern": "^(.*)$"
+          "pattern": "^[\\s\\S]*$"
         },
         "notebookPath": {
           "$id": "#/properties/info/properties/notebookPath",
@@ -414,7 +414,7 @@
           "examples": [
             "http://notebook.rcc.uchicago.edu/notebooks/jacs.6b00225"
           ],
-          "pattern": "^(.*)$"
+          "pattern": "^[\\s\\S]*$"
         },
         "timeStamp": {
           "$id": "#/properties/info/properties/timeStamp",
@@ -422,7 +422,7 @@
           "title": "The Timestamp Schema",
           "default": "",
           "examples": ["2018-12-11 11:46:51"],
-          "pattern": "^(.*)$"
+          "pattern": "^[\\s\\S]*$"
         }
       }
     },
@@ -445,7 +445,7 @@
           "title": "The Doi Schema",
           "default": "",
           "examples": ["10.1021/jacs.6b00225"],
-          "pattern": "^(.*)$"
+          "pattern": "^[\\s\\S]*$"
         },
         "URLs": {
           "$id": "#/properties/reference/properties/URLs",
@@ -453,7 +453,7 @@
           "title": "The Urls Schema",
           "default": "",
           "examples": ["www.doi.org/123456"],
-          "pattern": "^(.*)$"
+          "pattern": "^[\\s\\S]*$"
         },
         "authors": {
           "$id": "#/properties/reference/properties/authors",
@@ -471,7 +471,7 @@
                 "title": "The Firstname Schema",
                 "default": "",
                 "examples": ["John"],
-                "pattern": "^(.*)$"
+                "pattern": "^[\\s\\S]*$"
               },
               "lastName": {
                 "$id": "#/properties/reference/properties/authors/items/properties/lastName",
@@ -479,7 +479,7 @@
                 "title": "The Lastname Schema",
                 "default": "",
                 "examples": ["Doe"],
-                "pattern": "^(.*)$"
+                "pattern": "^[\\s\\S]*$"
               },
               "middleName": {
                 "$id": "#/properties/reference/properties/authors/items/properties/middleName",
@@ -503,7 +503,7 @@
               "title": "The Abbrevname Schema",
               "default": "",
               "examples": ["JACS Comm."],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             },
             "fullName": {
               "$id": "#/properties/reference/properties/journal/properties/fullName",
@@ -511,7 +511,7 @@
               "title": "The Fullname Schema",
               "default": "",
               "examples": ["Journal of the American Chemical Society"],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             }
           }
         },
@@ -521,7 +521,7 @@
           "title": "The Kind Schema",
           "default": "",
           "examples": ["article"],
-          "pattern": "^(.*)$"
+          "pattern": "^[\\s\\S]*$"
         },
         "page": {
           "$id": "#/properties/reference/properties/page",
@@ -529,7 +529,7 @@
           "title": "The Page Schema",
           "default": "",
           "examples": ["6912"],
-          "pattern": "^(.*)$"
+          "pattern": "^[\\s\\S]*$"
         },
         "publishedAbstract": {
           "$id": "#/properties/reference/properties/publishedAbstract",
@@ -537,7 +537,7 @@
           "title": "The Publishedabstract Schema",
           "default": "",
           "examples": ["Abstract"],
-          "pattern": "^(.*)$"
+          "pattern": "^[\\s\\S]*$"
         },
         "school": {
           "$id": "#/properties/reference/properties/school",
@@ -554,7 +554,7 @@
           "examples": [
             "Photoelectron spectra of aqueous solutions from first principle"
           ],
-          "pattern": "^(.*)$"
+          "pattern": "^[\\s\\S]*$"
         },
         "volume": {
           "$id": "#/properties/reference/properties/volume",
@@ -562,7 +562,7 @@
           "title": "The Volume Schema",
           "default": "",
           "examples": ["138"],
-          "pattern": "^(.*)$"
+          "pattern": "^[\\s\\S]*$"
         },
         "year": {
           "$id": "#/properties/reference/properties/year",
@@ -584,7 +584,7 @@
           "title": "The readme Schema",
           "default": "",
           "examples": ["This is additional information about my paper."],
-          "pattern": "^(.*)$"
+          "pattern": "^[\\s\\S]*$"
         }
       }
     },
@@ -601,7 +601,7 @@
       "title": "The Schema Schema",
       "default": "",
       "examples": ["http://paperstack.uchicago.edu/v1_2.json"],
-      "pattern": "^(.*)$"
+      "pattern": "^[\\s\\S]*$"
     },
     "scripts": {
       "$id": "#/properties/scripts",
@@ -623,7 +623,7 @@
               "title": "The Items Schema",
               "default": "",
               "examples": ["www.example.com"],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             }
           },
           "extraScriptFields": {
@@ -663,7 +663,7 @@
               "title": "The Items Schema",
               "default": "",
               "examples": ["charts/figure1/pes.plt"],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             }
           },
           "id": {
@@ -672,7 +672,7 @@
             "title": "The Id Schema",
             "default": "",
             "examples": ["s0"],
-            "pattern": "^(.*)$"
+            "pattern": "^[\\s\\S]*$"
           },
           "readme": {
             "$id": "#/properties/scripts/items/properties/readme",
@@ -682,7 +682,7 @@
             "examples": [
               "gnuplot script to generate experimental PES plot of water overlayed with the orbitals for each DOS peak"
             ],
-            "pattern": "^(.*)$"
+            "pattern": "^[\\s\\S]*$"
           }
         },
         "required": ["files", "id"]
@@ -698,7 +698,7 @@
         "title": "The Items Schema",
         "default": "",
         "examples": ["DFT", "MBPT"],
-        "pattern": "^(.*)$"
+        "pattern": "^[\\s\\S]*$"
       }
     },
     "tools": {
@@ -724,7 +724,7 @@
               "examples": [
                 "https://www.helmholtz-berlin.de/pubbin/igama_output?modus=einzel&sprache=en&gid=1648&typoid"
               ],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             }
           },
           "description": {
@@ -767,7 +767,7 @@
             "title": "The Facilityname Schema",
             "default": "",
             "examples": ["Helmholtz-Zentrum Berlin"],
-            "pattern": "^(.*)$"
+            "pattern": "^[\\s\\S]*$"
           },
           "id": {
             "$id": "#/properties/tools/items/properties/id",
@@ -775,7 +775,7 @@
             "title": "The Id Schema",
             "default": "",
             "examples": ["t0"],
-            "pattern": "^(.*)$"
+            "pattern": "^[\\s\\S]*$"
           },
           "kind": {
             "$id": "#/properties/tools/items/properties/kind",
@@ -783,7 +783,7 @@
             "title": "The Kind Schema",
             "default": "",
             "examples": ["experiment"],
-            "pattern": "^(.*)$"
+            "pattern": "^[\\s\\S]*$"
           },
           "measurement": {
             "$id": "#/properties/tools/items/properties/measurement",
@@ -791,7 +791,7 @@
             "title": "The Measurement Schema",
             "default": "",
             "examples": ["soft X-ray Photoemission"],
-            "pattern": "^(.*)$"
+            "pattern": "^[\\s\\S]*$"
           },
           "packageName": {
             "$id": "#/properties/tools/items/properties/packageName",
@@ -812,7 +812,7 @@
               "examples": [
                 "https://www.helmholtz-berlin.de/pubbin/igama_output?modus=einzel&sprache=en&gid=1648&typoid"
               ],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             }
           },
           "programName": {
@@ -865,7 +865,7 @@
               "title": "The Items Schema",
               "default": "",
               "examples": ["s4", "s6"],
-              "pattern": "^(.*)$"
+              "pattern": "^[\\s\\S]*$"
             }
           }
         },
@@ -879,7 +879,7 @@
             "title": "The Items Schema",
             "default": "",
             "examples": ["s4", "s9"],
-            "pattern": "^(.*)$"
+            "pattern": "^[\\s\\S]*$"
           }
         }
       }

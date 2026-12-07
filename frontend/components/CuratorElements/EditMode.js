@@ -11,6 +11,7 @@ import {
   convertStateToUpdatePayload,
 } from "../../Utils/model";
 import { validate } from "./Publish";
+import PublishErrorsContext from "../../Context/PublishErrors/publishErrorsContext";
 
 import AuthContext from "../../Context/Auth/authContext";
 import CuratorContext from "../../Context/Curator/curatorContext";
@@ -48,6 +49,7 @@ const SaveChangesBar = ({ editId, server, originalDoc }) => {
   const { showLoader, hideLoader } = useContext(LoadingContext);
   const router = useRouter();
   const [saving, setSaving] = useState(false);
+  const { setErrors, clearErrors } = useContext(PublishErrorsContext);
 
   const save = async () => {
     // Sections still open are saved with what is typed in them; nothing is
@@ -58,9 +60,11 @@ const SaveChangesBar = ({ editId, server, originalDoc }) => {
       selectedHttp
     );
     const isValid = validate(editing, payload);
+    clearErrors();
     if (!isValid.valid) {
+      setErrors(isValid.details);
       setAlert(
-        "Something's Missing",
+        "Your changes were not saved",
         <Fragment>
           {isValid.errors.map((el, i) => (
             <div key={i}>{el}</div>
