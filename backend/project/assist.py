@@ -258,16 +258,46 @@ def _gemini_url(cfg):
 
 # ---- per-user daily limit (persistent) --------------------------------------
 
+def _unlimited_emails():
+    """QRESP_AI_UNLIMITED_EMAILS (comma-separated): people with no daily AI
+    limit who are NOT admins. Environment only, like every AI switch."""
+    raw = _env("AI_UNLIMITED_EMAILS") or ""
+    return {e.strip().lower() for e in raw.split(",") if e.strip()}
+
+
+def quota_exempt(email):
+    """No daily AI limit for admins (the QRESP_ADMIN_EMAILS allowlist, or a
+    signed-in session marked admin for this same email) and for
+    QRESP_AI_UNLIMITED_EMAILS. Their calls are still COUNTED in AssistUsage,
+    so cost stays visible; they are just never refused. nginx's per-IP rate
+    limit and the AWS budget alarm still apply to everyone."""
+    email = (email or "").strip().lower()
+    if not email:
+        return False
+    from project.auth import _admin_emails, is_admin
+    if email in _admin_emails() or email in _unlimited_emails():
+        return True
+    try:
+        user = get_current_user()
+    except RuntimeError:  # no request (scripts, tests)
+        user = None
+    return bool(user and is_admin(user)
+                and (user.get("email") or "").strip().lower() == email)
+
+
 def _consume_daily_quota(email, limit, amount):
     """Count `amount` PROVIDER CALLS against the user's daily quota (a
     chunked manuscript costs one unit per chunk, so multi-call requests
     cannot bypass the intended cost limit). Returns True when allowed; a
     rejected request is compensated back so it does not burn quota. Only
-    email/day/count are ever stored — no request content."""
+    email/day/count are ever stored — no request content. Admins (see
+    quota_exempt) are counted but never refused."""
     from project.models import AssistUsage
     day = datetime.utcnow().strftime("%Y-%m-%d")
     AssistUsage.objects(email=email, day=day).update_one(
         inc__count=amount, upsert=True)
+    if quota_exempt(email):
+        return True
     usage = AssistUsage.objects(email=email, day=day).first()
     if usage is not None and usage.count <= limit:
         return True
