@@ -47,7 +47,26 @@ const mintIds = (existing, listType, values) => {
 
 const ARTIFACT_LISTS = ["charts", "scripts", "datasets", "tools", "heads"];
 
-export default (state, action) => {
+// The workflow's node list is every artifact id, in ARTIFACT_LISTS order
+// (the same order CuratorState's sync effect uses). It is updated in the
+// SAME step as the artifacts: when it was left to that effect, a change that
+// added records and their links together (accepting a guided setup) gave
+// one render whose edges named nodes not listed yet, and the workflow
+// form's loop check crashed. The effect stays as a fallback; it finds
+// nothing to do.
+const withNodesInStep = (prev, next) => {
+  if (!next || !next.workflow) return next;
+  if (prev && ARTIFACT_LISTS.every((list) => prev[list] === next[list])) return next;
+  const nodes = ARTIFACT_LISTS.flatMap((list) => (next[list] || []).map((el) => el && el.id))
+    .filter(Boolean);
+  const current = next.workflow.nodes || [];
+  const same = nodes.length === current.length && nodes.every((id, i) => id === current[i]);
+  return same ? next : { ...next, workflow: { ...next.workflow, nodes } };
+};
+
+export default (state, action) => withNodesInStep(state, reduce(state, action));
+
+const reduce = (state, action) => {
   switch (action.type) {
     case SET_CURATORINFO:
       return {
