@@ -352,13 +352,13 @@ const ArtifactCard = ({ result, terms, origin }) => {
                 whiteSpace: "nowrap",
               };
               return href ? (
-                <Tooltip key={path} title={`Open ${path}`}>
+                <Tooltip describeChild key={path} title={`Open ${path}`}>
                   <Link href={href} target="_blank" rel="noopener noreferrer" underline="hover" sx={sx}>
                     {label}
                   </Link>
                 </Tooltip>
               ) : (
-                <Tooltip key={path} title={path}>
+                <Tooltip describeChild key={path} title={path}>
                   <Box component="span" sx={sx}>
                     {label}
                   </Box>

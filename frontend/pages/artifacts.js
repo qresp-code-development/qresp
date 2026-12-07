@@ -24,7 +24,6 @@ import {
   TextField,
   ToggleButton,
   ToggleButtonGroup,
-  Tooltip,
   Typography,
 } from "@mui/material";
 import { AutoAwesome, Clear, Search as SearchIcon } from "@mui/icons-material";
@@ -540,28 +539,27 @@ const ArtifactsPage = () => {
             {`${AI_WHERE} ${AI_PRIVACY}`}
           </Typography>
           <Typography variant="body2" sx={{ color: "text.secondary" }}>
-            Do not put confidential information in your question.
+            Do not put confidential information in your question. You will not be asked again
+            in this browser session.
           </Typography>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setConsentOpen(false)} sx={{ textTransform: "none", color: "#555" }}>
             Not now
           </Button>
-          <Tooltip title="You will not be asked again in this browser session">
-            <Button
-              variant="contained"
-              disableElevation
-              onClick={() => {
-                saveAiConsent(true);
-                setConsented(true);
-                setConsentOpen(false);
-                go({ smart: true });
-              }}
-              sx={{ textTransform: "none", fontWeight: 700, bgcolor: MAROON, "&:hover": { bgcolor: "#5f0000" } }}
-            >
-              Turn on
-            </Button>
-          </Tooltip>
+          <Button
+            variant="contained"
+            disableElevation
+            onClick={() => {
+              saveAiConsent(true);
+              setConsented(true);
+              setConsentOpen(false);
+              go({ smart: true });
+            }}
+            sx={{ textTransform: "none", fontWeight: 700, bgcolor: MAROON, "&:hover": { bgcolor: "#5f0000" } }}
+          >
+            Turn on
+          </Button>
         </DialogActions>
       </Dialog>
     </Fragment>
