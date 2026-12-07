@@ -121,8 +121,23 @@ const getOptions = (height, manipulation, direction) => ({
 });
 
 const NO_POSITIONS = {};
+// A key or gesture name in the controls bar.
+const KBD = {
+  fontFamily: "inherit",
+  fontSize: "0.7rem",
+  fontWeight: 600,
+  lineHeight: 1.5,
+  color: "#37474F",
+  px: 0.6,
+  borderRadius: 0.75,
+  border: "1px solid #CFD8DC",
+  borderBottomWidth: 2,
+  bgcolor: "#fff",
+  whiteSpace: "nowrap",
+};
 const MIN_SCALE = 0.3;
 const MAX_SCALE = 2.5;
+const clampScale = (scale) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 
 const ToolButton = ({ title, onClick, children, disabled }) => (
   <Tooltip title={title} describeChild>
@@ -228,7 +243,7 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
     const wflow = network.current;
     if (!wflow) return;
     wflow.moveTo({
-      scale: Math.min(MAX_SCALE, Math.max(MIN_SCALE, wflow.getScale() * factor)),
+      scale: clampScale(wflow.getScale() * factor),
       animation: { duration: 200, easingFunction: "easeInOutQuad" },
     });
   };
@@ -377,10 +392,33 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
       if (onPositions && params.nodes.length) onPositions(wflow.getPositions());
       syncSelection();
     });
-    // Wheel zoom stays within the toolbar's range.
-    wflow.on("zoom", ({ scale }) => {
-      const clamped = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
-      if (clamped !== scale) wflow.moveTo({ scale: clamped, animation: false });
+    // Wheel zoom stays within the toolbar's range. vis zooms about the
+    // pointer, so an overshoot is pulled back about the SAME point: the spot
+    // under the cursor stays put. (Re-zooming about the view's centre, as
+    // this first did, slid the view toward the cursor on every extra wheel
+    // step at the limit.) Steps past a limit never reach vis -- see
+    // blockWheelAtLimit below -- so this only trims the last partial step.
+    wflow.on("zoom", ({ scale, pointer }) => {
+      const clamped = clampScale(scale);
+      if (clamped === scale) return;
+      const frame = domNode.current;
+      const anchor = pointer || {
+        x: (frame ? frame.clientWidth : 0) / 2,
+        y: (frame ? frame.clientHeight : 0) / 2,
+      };
+      const under = wflow.DOMtoCanvas(anchor);
+      const centre = {
+        x: (frame ? frame.clientWidth : 0) / 2,
+        y: (frame ? frame.clientHeight : 0) / 2,
+      };
+      wflow.moveTo({
+        position: {
+          x: under.x + (centre.x - anchor.x) / clamped,
+          y: under.y + (centre.y - anchor.y) / clamped,
+        },
+        scale: clamped,
+        animation: false,
+      });
     });
     wflow.on("select", syncSelection);
     wflow.on("deselectNode", syncSelection);
@@ -417,6 +455,27 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
     // not tear down the picture the curator is dragging in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workflow.nodes, workflow.edges, onClick, editable, height]);
+
+  // AT A ZOOM LIMIT the wheel does nothing more: the event is stopped
+  // before vis sees it (capture phase, on the container), so there is no
+  // zoom-and-pull-back for the view to drift on. The page does not scroll
+  // either -- the pointer is over the picture.
+  useEffect(() => {
+    const frame = domNode.current;
+    if (!frame) return undefined;
+    const blockWheelAtLimit = (event) => {
+      const wflow = network.current;
+      if (!wflow || !event.deltaY) return;
+      const scale = wflow.getScale();
+      const zoomingIn = event.deltaY < 0;
+      if ((zoomingIn && scale >= MAX_SCALE - 1e-6) || (!zoomingIn && scale <= MIN_SCALE + 1e-6)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    frame.addEventListener("wheel", blockWheelAtLimit, { capture: true, passive: false });
+    return () => frame.removeEventListener("wheel", blockWheelAtLimit, { capture: true });
+  }, []);
 
   // Renamed artifacts: relabel in place.
   useEffect(() => {
@@ -569,14 +628,22 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
   return (
     <Fragment>
       <DetailsDialog showDetails={showDetails} details={details} setShowDetails={setShowDetails} />
+      {/* One frame: the picture (with its floating toolbars) and, under it
+          in normal flow, the controls bar -- so neither can overlap the
+          other or anything around the graph. */}
       <Box
         className="qresp-graph"
         sx={{
-          position: "relative",
           border: "1px solid",
           borderColor: "divider",
           borderRadius: 2,
           overflow: "hidden",
+          backgroundColor: "#fff",
+        }}
+      >
+      <Box
+        sx={{
+          position: "relative",
           backgroundColor: "#FBFCFD",
           backgroundImage: "radial-gradient(#DCE3E8 1px, transparent 1px)",
           backgroundSize: "18px 18px",
@@ -717,20 +784,50 @@ const Graph = ({ workflow, data, manipulate = {} }) => {
         ) : null}
         <div ref={domNode} aria-label="Workflow diagram" role="img" />
       </Box>
-      <Typography
-        component="p"
-        variant="caption"
-        color="text.secondary"
-        sx={{ mt: 0.75, lineHeight: 1.6 }}
+      <Box
+        component="ul"
+        aria-label="Workflow controls"
         data-testid="graph-hints"
+        sx={{
+          listStyle: "none",
+          m: 0,
+          px: 1.5,
+          py: 0.75,
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          columnGap: 2,
+          rowGap: 0.5,
+          borderTop: "1px solid",
+          borderColor: "divider",
+          bgcolor: "#F7F9FA",
+        }}
       >
-        {graphHints({ savesPositions: Boolean(onPositions) }).map((hint, i) => (
-          <Fragment key={hint}>
-            {i ? <Box component="span" sx={{ mx: 0.75, color: "divider" }}>·</Box> : null}
-            <Box component="span" sx={{ whiteSpace: "nowrap" }}>{hint}</Box>
-          </Fragment>
+        {graphHints({ savesPositions: Boolean(onPositions) }).map(({ keys, action }) => (
+          <Box
+            component="li"
+            key={action}
+            sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, minWidth: 0 }}
+          >
+            {keys.map((key, i) => (
+              <Fragment key={key}>
+                {i ? (
+                  <Typography component="span" variant="caption" color="text.disabled">
+                    +
+                  </Typography>
+                ) : null}
+                <Box component="kbd" sx={KBD}>
+                  {key}
+                </Box>
+              </Fragment>
+            ))}
+            <Typography component="span" variant="caption" color="text.secondary">
+              {action}
+            </Typography>
+          </Box>
         ))}
-      </Typography>
+      </Box>
+      </Box>
       {/* LAYOUT OPTIONS. How the picture is drawn, never what it says: kept
           in this browser, and not part of the record. */}
       <Popover

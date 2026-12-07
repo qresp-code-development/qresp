@@ -112,12 +112,19 @@ describe("saving and opening a record", () => {
 });
 
 describe("graphHints", () => {
+  const text = (hints) => hints.map(({ keys, action }) => `${keys.join(" + ")}: ${action}`).join(" | ");
+
   it("names every gesture, including the multi-select ones", () => {
-    const hints = graphHints({ savesPositions: true }).join(" | ");
-    expect(hints).toMatch(/Scroll to zoom/);
-    expect(hints).toMatch(/Shift \+ drag to select several boxes/);
-    expect(hints).toMatch(/Ctrl\/⌘ \+ click/);
+    const hints = text(graphHints({ savesPositions: true }));
+    expect(hints).toMatch(/Scroll: Zoom/);
+    expect(hints).toMatch(/Shift \+ Drag: Select several/);
+    expect(hints).toMatch(/Ctrl\/⌘ \+ Click: Add or remove/);
     expect(hints).toMatch(/saved with the workflow/);
-    expect(graphHints().join(" ")).not.toMatch(/saved/);
+    expect(text(graphHints())).not.toMatch(/saved/);
+  });
+
+  it("gives every hint a unique action (used as its key)", () => {
+    const actions = graphHints({ savesPositions: true }).map(({ action }) => action);
+    expect(new Set(actions).size).toBe(actions.length);
   });
 });
