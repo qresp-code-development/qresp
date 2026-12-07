@@ -75,7 +75,8 @@ const Header = () => {
   const { pathname } = useRouter();
 
   const isActive = (url) => {
-    if (url === "/explorer") return pathname === "/explorer" || pathname === "/search";
+    if (url === "/explorer")
+      return pathname === "/explorer" || pathname === "/search" || pathname === "/artifacts";
     return pathname === url || (pathname || "").startsWith(url + "/");
   };
 

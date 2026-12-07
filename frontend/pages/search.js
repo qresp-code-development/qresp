@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 
 import SEO from "../components/seo";
+import ExploreTabs from "../components/Explore/ExploreTabs";
 
 import { RegularStyledButton } from "../components/button";
 import RecordTable from "../components/Table/Table";
@@ -405,6 +406,7 @@ const search = ({
             >
               Explore
             </Typography>
+            <ExploreTabs current="records" />
             <Typography
               variant="h4"
               component="h1"

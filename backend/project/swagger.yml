@@ -1183,6 +1183,89 @@ paths:
           description: DOI not found in the registry
         502:
           description: DOI registry unreachable or erroring
+  /artifacts/search:
+    get:
+      operationId: "project.artifact_search.search"
+      tags:
+        - "Search"
+      summary: "Finds figures, scripts, datasets and tools inside public records"
+      description: "Keyword search (BM25) over each artifact's caption,
+        description, keywords, file names, linked artifacts, the codes its
+        record used and the record's title/keywords. Public, active records
+        only. No AI."
+      parameters:
+        - in: query
+          name: q
+          type: string
+          required: false
+          description: What to look for, in plain words (empty lists the newest)
+        - in: query
+          name: kind
+          type: string
+          required: false
+          enum: ["", "figure", "script", "dataset", "tool"]
+          description: Only this kind of artifact
+        - in: query
+          name: code
+          type: string
+          required: false
+          description: Only artifacts of records that used this code/tool (e.g. WEST)
+        - in: query
+          name: limit
+          type: integer
+          required: false
+        - in: query
+          name: offset
+          type: integer
+          required: false
+      responses:
+        200:
+          description: "Matching artifacts, best first, with counts per kind,
+            the codes facet and whether AI ranking is available"
+        503:
+          description: "The search index could not be built"
+  /assist/rank-artifacts:
+    post:
+      operationId: "project.artifact_search.rank"
+      tags:
+        - "Assist"
+        - "Search"
+      summary: "Claude re-ranks artifact search results and says why each fits
+        (opt-in; signed in)"
+      description: "Claude turns the question into search terms, the keyword
+        index finds candidates among PUBLIC records, and Claude ranks them with
+        a one-line reason. Only the query and the server-chosen candidates'
+        public metadata are sent. Costs 2 AI requests from the daily quota."
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            type: object
+            required:
+              - consent
+              - q
+            properties:
+              consent:
+                type: boolean
+              q:
+                type: string
+              kind:
+                type: string
+              code:
+                type: string
+      responses:
+        200:
+          description: "Ranked results with reasons, the remaining keyword
+            matches, and the terms used"
+        400:
+          description: "No consent, or the question is too short"
+        401:
+          description: "Not signed in"
+        429:
+          description: "Daily AI limit reached"
+        503:
+          description: "AI not configured on this server"
   /assist/keywords:
     post:
       operationId: "project.assist.suggest_keywords"
