@@ -120,7 +120,7 @@ describe("CSRF integration for curator Save Changes (real axios)", () => {
     const user = userEvent.setup();
     renderEditor();
     await user.click(
-      await screen.findByRole("button", { name: /save changes/i })
+      (await screen.findAllByRole("button", { name: /save & publish changes/i }))[0]
     );
     await waitFor(() => expect(calls.puts.length).toBe(1));
     expect(calls.me).toBeGreaterThanOrEqual(1);
@@ -131,7 +131,7 @@ describe("CSRF integration for curator Save Changes (real axios)", () => {
     const user = userEvent.setup();
     renderEditor({ withAuthState: true });
     await user.click(
-      await screen.findByRole("button", { name: /save changes/i })
+      (await screen.findAllByRole("button", { name: /save & publish changes/i }))[0]
     );
     await waitFor(() => expect(calls.puts.length).toBe(2));
     expect(putToken(calls.puts[1])).toBe("tok-123");
@@ -141,7 +141,7 @@ describe("CSRF integration for curator Save Changes (real axios)", () => {
     failNextPutWithCsrf403 = true;
     const user = userEvent.setup();
     renderEditor();
-    const save = await screen.findByRole("button", { name: /save changes/i });
+    const save = (await screen.findAllByRole("button", { name: /save & publish changes/i }))[0];
     await user.click(save);
     await waitFor(() => expect(calls.puts.length).toBe(3)); // rejected attempt
     const meBefore = calls.me;

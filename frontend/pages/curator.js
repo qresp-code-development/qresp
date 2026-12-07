@@ -150,7 +150,7 @@ const CuratorEditNavigationGuard = () => {
 
       setAlert(
         "Leave without saving?",
-        "You have unsaved changes to this record. They will be lost if you leave — use Save Changes to keep them.",
+        "You have unsaved changes to this record. They will be lost if you leave — use Save & publish changes (top or bottom of the page) to keep them.",
         <Fragment>
           <RegularStyledButton
             onClick={() => {
