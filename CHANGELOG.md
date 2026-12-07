@@ -1,5 +1,31 @@
 # Change Log
 
+## v3.1.0 (2026/12/07)
+
+Feature Update
+
+- Script and figure search: a new Explore tab, "Scripts, figures & data", finds the figures, scripts, datasets and
+  tools inside published records by their captions, descriptions, keywords, file names, linked artifacts and the codes
+  used, with kind and code filters, figure previews (PDF included) and direct file links
+  - Optional "Rank with Claude" for signed-in users: Claude expands the question and re-ranks the matches with a
+    one-line reason each (opt-in, consent once per session; only the question and public records' metadata are sent)
+- Claude on Amazon Bedrock as the AI provider (`QRESP_AI_PROVIDER=bedrock`), named in the UI with where requests go
+  - Admins have no daily AI limit; `QRESP_AI_UNLIMITED_EMAILS` lifts it for chosen non-admins
+- NERSC added as a file server alongside RCC; Explore filters and tags records by file server
+- Papers and other works can keep their files in a GitHub/GitLab repository, pinned to a commit
+- Workflow editor
+  - Box positions are saved with the record; mouse-wheel zoom; a controls bar shows the gestures
+  - The view no longer zooms out after each new arrow; boxes show real script names; layout options (columns,
+    direction, spacing); select several boxes and link them all at once
+- Publishing
+  - Line breaks in captions, READMEs and abstracts no longer fail validation
+  - Publish runs once per click (no duplicate records) and saves the draft first; errors point at their section
+- Curation: a figure's PDF is preferred over a redundant preview.png; accepting the guided setup no longer crashes
+- Editing a published record: "Save & publish changes" at the top and the bottom of the page
+- Explore: Back from a record keeps the results; newest-curated first by default
+- Documentation: how the group moves data to Midway or NERSC before curating
+- Removed the Duke federation node
+
 ## v3.0.0 (2026/10/21)
 
 Major Update
