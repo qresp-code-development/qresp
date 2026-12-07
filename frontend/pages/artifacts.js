@@ -247,33 +247,36 @@ const ArtifactsPage = () => {
             }}
           >
             <Box sx={{ display: "flex", gap: 1, alignItems: "stretch" }}>
+              {/* MUI 9 reads slotProps; the old inputProps/InputProps are ignored. */}
               <TextField
                 fullWidth
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 placeholder="e.g. a script that fits a 1D configuration coordinate diagram"
-                inputProps={{ "aria-label": "What are you looking for?", maxLength: 300 }}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon sx={{ color: "#888" }} />
-                    </InputAdornment>
-                  ),
-                  endAdornment: draft ? (
-                    <InputAdornment position="end">
-                      <IconButton
-                        aria-label="Clear the search"
-                        size="small"
-                        onClick={() => {
-                          setDraft("");
-                          go({ q: "" });
-                        }}
-                      >
-                        <Clear fontSize="small" />
-                      </IconButton>
-                    </InputAdornment>
-                  ) : null,
-                  sx: { bgcolor: "#fff", fontSize: "1.05rem" },
+                slotProps={{
+                  htmlInput: { "aria-label": "What are you looking for?", maxLength: 300 },
+                  input: {
+                    startAdornment: (
+                      <InputAdornment position="start">
+                        <SearchIcon sx={{ color: "#888" }} />
+                      </InputAdornment>
+                    ),
+                    endAdornment: draft ? (
+                      <InputAdornment position="end">
+                        <IconButton
+                          aria-label="Clear the search"
+                          size="small"
+                          onClick={() => {
+                            setDraft("");
+                            go({ q: "" });
+                          }}
+                        >
+                          <Clear fontSize="small" />
+                        </IconButton>
+                      </InputAdornment>
+                    ) : null,
+                    sx: { bgcolor: "#fff", fontSize: "1.05rem" },
+                  },
                 }}
               />
               <Button
@@ -331,7 +334,7 @@ const ArtifactsPage = () => {
                   <Switch
                     checked={smartOn}
                     onChange={(event) => toggleSmart(event.target.checked)}
-                    inputProps={{ "aria-label": "Rank results with Claude" }}
+                    slotProps={{ input: { "aria-label": "Rank results with Claude" } }}
                     sx={{
                       "& .MuiSwitch-switchBase.Mui-checked": { color: MAROON },
                       "& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track": { bgcolor: MAROON },
