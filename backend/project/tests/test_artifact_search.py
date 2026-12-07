@@ -195,6 +195,18 @@ class TestEndpoint(unittest.TestCase):
             self.assertEqual(load.call_count, 3)
 
 
+# The handler under its CSRF wrapper: the wrapper reads the Flask session,
+# which only exists inside a request; the CSRF check itself is tested with
+# the real app elsewhere (test_auth / test_curation_ai).
+def rank(body):
+    return search.rank.__wrapped__(body)
+
+
+class TestRankIsCsrfProtected(unittest.TestCase):
+    def test_the_route_is_wrapped(self):
+        self.assertTrue(hasattr(search.rank, "__wrapped__"))
+
+
 class FakeAnswer(str):
     model = "us.anthropic.claude-opus-4-6-v1"
 
@@ -232,7 +244,7 @@ class TestSmartRanking(unittest.TestCase):
             {"ref": "r999", "relevance": 3, "why": "invented"},
         ]})
         with self.answers(expand, rerank) as call:
-            body, status = search.rank({"consent": True, "q": "1D CCD effective phonon frequency"})
+            body, status = rank({"consent": True, "q": "1D CCD effective phonon frequency"})
         self.assertEqual(status, 200)
         self.assertEqual(call.call_count, 2)
         self.assertEqual(len(body["results"]), 1)
@@ -255,7 +267,7 @@ class TestSmartRanking(unittest.TestCase):
                                side_effect=[(None, err), (None, err)]), \
                 mock.patch("project.curation_ai._provider_failure",
                            return_value=({"error": "busy"}, 429)):
-            body, status = search.rank({"consent": True, "q": "band structure"})
+            body, status = rank({"consent": True, "q": "band structure"})
         self.assertEqual(status, 200)
         self.assertEqual(body["results"], [])
         self.assertTrue(body["others"])
@@ -263,7 +275,7 @@ class TestSmartRanking(unittest.TestCase):
 
     def test_a_short_query_is_refused_before_any_ai_call(self):
         with mock.patch.object(search.assist, "call_gemini") as call:
-            body, status = search.rank({"consent": True, "q": "a"})
+            body, status = rank({"consent": True, "q": "a"})
         self.assertEqual(status, 400)
         call.assert_not_called()
 
@@ -271,7 +283,7 @@ class TestSmartRanking(unittest.TestCase):
         with mock.patch("project.curation_ai._start",
                         return_value=(None, None, ({"error": "authentication required"}, 401))), \
                 mock.patch.object(search.assist, "call_gemini") as call:
-            body, status = search.rank({"q": "band structure"})
+            body, status = rank({"q": "band structure"})
         self.assertEqual(status, 401)
         call.assert_not_called()
 
