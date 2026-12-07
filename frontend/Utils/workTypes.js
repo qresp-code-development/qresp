@@ -116,9 +116,9 @@ export const workTypeInfo = (value) => WORK_TYPES[workTypeOf(value)];
 
 // Where a code repository's code lives. A GitHub/GitLab repository needs its
 // URL and no file server folder; code kept on the RCC file server needs the
-// folder and no URL; "both" needs both. schema.json asks a code repository
-// for at least one of the two. Only code records make this choice: every
-// other work type keeps its project folder.
+// folder and no URL; "both" needs both. Nothing is required to publish.
+// Only code records make this choice; every other work type says where its
+// files are instead (FILES_HOSTS, below).
 export const CODE_HOSTS = {
   repository: {
     label: "GitHub or GitLab",
@@ -159,3 +159,25 @@ export const needsRepoUrl = (workType, codeHost) =>
 
 export const needsFolder = (workType, codeHost) =>
   workTypeOf(workType) !== "software" || codeHost !== "repository";
+
+// Where any other record's files live -- a paper's, report's, dataset's...
+// figures, data and scripts: a folder on a file server (RCC, NERSC), or a
+// GitHub/GitLab repository. Nothing is stored for the choice itself: a
+// repository is read, pinned to one commit, and its .../blob/<commit> root
+// becomes the record's file server path (isRepoFilesPath), so the choice is
+// read back from that path. Neither is required.
+export const FILES_HOSTS = {
+  fileserver: {
+    label: "File server (RCC, NERSC)",
+    description: "A folder on a research computing file server.",
+  },
+  repository: {
+    label: "GitHub or GitLab",
+    description: "A public Git repository, pinned to one commit.",
+  },
+};
+
+export const FILES_HOST_KEYS = Object.keys(FILES_HOSTS);
+
+export const filesHostOf = (fileServerPath) =>
+  isRepoFilesPath(fileServerPath) ? "repository" : "fileserver";

@@ -6,6 +6,7 @@ import { Chip, Tooltip, Typography, Box } from "@mui/material";
 import {
   EditOutlined,
   FolderOutlined,
+  GitHub,
   LockOutlined,
   OpenInNew,
   PeopleOutlined,
@@ -18,7 +19,8 @@ import FavoriteButton from "../FavoriteButton";
 import { TableSearchContext } from "../Table/TableSearch";
 import { WORK_TYPE_ICONS } from "../CuratorElements/WorkTypeChooser";
 import { workTypeInfo, workTypeOf } from "../../Utils/workTypes";
-import { fileServerInfo, fileServerOf } from "../../Utils/fileServers";
+import { CODE_HOST, fileServerInfo, fileServerOf } from "../../Utils/fileServers";
+import { repoFilesOf } from "../../Utils/repoLookup";
 
 // How the signed-in reader relates to a listed record. The backend fills
 // _Search__my_role for the requesting session only, so these labels are
@@ -51,9 +53,15 @@ const Summary = ({ rowdata }) => {
   // Published papers (and every record from an older server) carry no badge.
   const workType = workTypeOf(_Search__work_type);
   const WorkTypeIcon = WORK_TYPE_ICONS[workType];
-  // Where the record's files are (RCC, NERSC). Code-hosted records and ones
-  // with no folder get no tag; the type badge already says "Code".
-  const fileServer = fileServerInfo(fileServerOf(_Search__fileServerPath));
+  // Where the record's files are (RCC, NERSC). Ones with no folder get no
+  // tag. Files in a GitHub/GitLab repository are tagged with the host --
+  // except on a code record, whose type badge already says "Code".
+  const filesOn = fileServerOf(_Search__fileServerPath);
+  const fileServer = fileServerInfo(filesOn);
+  const repoFiles =
+    filesOn === CODE_HOST && workType !== "software"
+      ? repoFilesOf(_Search__fileServerPath) || { hostLabel: "GitHub / GitLab", path: "" }
+      : null;
 
   // `_Search__sources` is still built and still carried on the row -- it is
   // what dedupe uses to merge a paper published on two nodes into one line,
@@ -110,6 +118,20 @@ const Summary = ({ rowdata }) => {
               size="small"
               variant="outlined"
               data-testid="record-file-server-badge"
+              sx={{ flexShrink: 0, mt: 0.25 }}
+            />
+          </Tooltip>
+        ) : null}
+        {repoFiles ? (
+          <Tooltip
+            title={`Files are in a ${repoFiles.hostLabel} repository${repoFiles.path ? ` (${repoFiles.path})` : ""}, pinned to one commit`}
+          >
+            <Chip
+              icon={<GitHub />}
+              label={repoFiles.hostLabel}
+              size="small"
+              variant="outlined"
+              data-testid="record-files-repo-badge"
               sx={{ flexShrink: 0, mt: 0.25 }}
             />
           </Tooltip>

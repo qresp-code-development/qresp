@@ -86,6 +86,14 @@ paths:
                   type: "string"
                 _Search__collections:
                   type: "array"
+                _Search__curated_at:
+                  type: "string"
+                  description: >-
+                    When the record was curated into Qresp (first
+                    published), ISO 8601 UTC, read from the record's id; an
+                    edit does not change it. Explore sorts newest first by
+                    default. Older nodes do not send it -- clients derive the
+                    same time from `_Search__id`.
                 _Search__doi:
                   type: "string"
                 _Search__downloadPath:
@@ -1595,8 +1603,10 @@ paths:
         - in: body
           name: body
           required: true
-          description: The code record's repository link. Only github.com and
-            gitlab.com are read, at the default branch's latest commit.
+          description: The repository link -- a code record's repository, or
+            the repository any other record keeps its files in. Only
+            github.com and gitlab.com are read, at the latest commit of the
+            default branch or of the branch/tag/commit named.
           schema:
             type: object
             required:
@@ -1605,6 +1615,34 @@ paths:
               url:
                 type: string
                 maxLength: 500
+                description: May name a ref and a folder
+                  (.../tree/<ref>/<folder>, .../blob/<commit>).
+              ref:
+                type: string
+                maxLength: 200
+                description: Optional branch, tag or commit; overrides one in
+                  the link. Validated server-side.
+              work_type:
+                type: string
+                maxLength: 40
+                description: The record's work type. Absent or "software"
+                  reads the repository as code (figure first); any other
+                  type reads it as the record's project folder (the
+                  analyze-folder response, when laid out like one).
+              pin_only:
+                type: boolean
+                description: Only resolve the commit and return the pinned
+                  files root; nothing is read.
+              boundaries:
+                type: object
+                description: As for analyze-folder, for a repository read as
+                  a project folder.
+              chart_plan:
+                type: array
+                description: As for analyze-folder, for a repository read as
+                  a project folder.
+                items:
+                  type: object
       responses:
         200:
           description: Analysis result, in the analyze-folder candidate format

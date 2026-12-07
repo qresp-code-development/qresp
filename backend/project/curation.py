@@ -1388,7 +1388,20 @@ def analyze_folder(body):
               if isinstance(value, list)}
     print("Folder analysis: files=%d dirs=%d truncated=%s candidates=%s"
           % (len(files), len(dirs), truncated, counts))
+    return folder_analysis_response(root_url, files, dirs, texts, result,
+                                    notes, truncated), 200
 
+
+def folder_analysis_response(root_url, files, dirs, texts, result, notes,
+                             truncated):
+    """The analyze-folder response for one classified inventory.
+
+    Shared with the repository analysis (repoanalysis.py), which reads a
+    GitHub/GitLab repository laid out like a project folder the same way:
+    `root_url` is then the repository pinned to one commit.
+    """
+    counts = {key: len(value) for key, value in result.items()
+              if isinstance(value, list)}
     return {
         "root": root_url,
         "counts": dict(counts, files=len(files), directories=len(dirs)),
@@ -1424,7 +1437,7 @@ def analyze_folder(body):
         # names and links between candidates, each with its reason. Applied
         # only when the curator adds them; never needed by the review dialog.
         "suggestions": _suggestions_for(result, files, texts),
-    }, 200
+    }
 
 
 def _suggestions_for(result, files, texts):

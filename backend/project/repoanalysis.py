@@ -1,7 +1,16 @@
-"""Code-repository analysis for assisted curation of a code record.
+"""Repository analysis for assisted curation: a code record's repository,
+or the GitHub/GitLab repository any other record (a paper, report, dataset,
+...) keeps its figures, data and scripts in.
 
 One endpoint (wired through swagger.yml):
 - POST /api/curation/analyze-repo   inventory + classify a GitHub/GitLab repo
+
+A code record's repository (no `work_type`, or "software") is read figure
+first, below. Any other record's repository is the record's project folder
+held in Git: when it is laid out like one (the Qresp Folder Standard or a
+legacy layout -- charts/, datasets/, scripts/, ...) it is read by exactly the
+folder analysis an RCC/NERSC folder gets (curation.analyze_folder_tree, same
+response); otherwise figure first, without the repository itself as a tool.
 
 A repository is read FIGURE FIRST, the way a reader of the work would trace
 it: every image (png, pdf, svg, jpg) is a candidate figure; every script and
@@ -21,9 +30,15 @@ Safety model:
 - The browser sends a repository link; only github.com and gitlab.com are
   accepted, and only an `owner/name` path (GitLab: nested groups) made of
   safe characters is taken from it. Every URL fetched is built here.
-- The repository is pinned to ONE commit: the tree, every text read and the
-  file links handed back all use that commit, so the record keeps pointing
-  at the code it was curated from even after the branch moves on.
+- The repository is pinned to ONE commit -- the default branch's latest, or
+  the branch, tag or commit the curator names (`ref`, or /tree/<ref> in the
+  link): the tree, every text read and the file links handed back all use
+  that commit, so the record keeps pointing at what it was curated from even
+  after the branch moves on. A ref is validated before it is used and only
+  ever sent to the host's API, URL-encoded.
+- A folder inside the repository (/tree/<ref>/<folder>) narrows the files
+  to that folder; it only filters the listed tree and is URL-encoded into
+  the pinned links.
 - Discovery is bounded: tree entries, text reads, bytes per read, GitLab
   tree pages and a request timeout, with an explicit `truncated` flag.
 - File contents are never logged.
@@ -33,7 +48,7 @@ import os
 import posixpath
 import re
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 import requests
 
@@ -52,6 +67,9 @@ from project.curation import (
     _candidate,
     _script_header,
     _usable,
+    analyze_folder_tree,
+    folder_analysis_response,
+    plan_evidence_reads,
 )
 
 # ---- bounds -------------------------------------------------------------------
@@ -789,11 +807,44 @@ _SEGMENT_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 _HEADERS = {"User-Agent": "Qresp/2.0 (curation repository analysis)"}
 
 
-def parse_repo_url(raw):
-    """(host, path) for a GitHub or GitLab repository link, or RepoError.
+# A branch, tag or commit name: git's own rules, narrowed to what is safe in
+# a URL path. Slashes are allowed (feature/x); ".." and "//" are not.
+_REF_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.+\-/]{0,199}$")
+# One folder name inside the repository (spaces allowed, separators not).
+_FOLDER_SEGMENT_RE = re.compile(r"^[^\x00-\x1f/\\?#]{1,255}$")
+# Where a link names a ref: /tree/<ref>/<folder>, /blob/<ref>/<file>,
+# /commit/<sha> (GitLab: after /-/).
+_REF_MARKERS = ("tree", "blob", "commit", "commits")
 
-    Accepts the usual ways of writing one: https URL with or without a
-    trailing /tree/..., a `git@host:path.git` remote, or a bare host/path.
+
+def clean_ref(raw):
+    """A validated branch, tag or commit name, "" for none, or RepoError."""
+    ref = str(raw or "").strip()
+    if not ref:
+        return ""
+    if (not _REF_RE.match(ref) or ".." in ref or "//" in ref
+            or ref.endswith(("/", ".", ".lock"))):
+        raise RepoError("That branch, tag or commit name is not valid.")
+    return ref
+
+
+def _clean_folder(segments):
+    out = []
+    for segment in segments:
+        name = unquote(segment)
+        if (name in (".", "..") or not _FOLDER_SEGMENT_RE.match(name)):
+            raise RepoError("That link does not look like a repository.")
+        out.append(name)
+    return "/".join(out)
+
+
+def parse_repo_location(raw):
+    """(host, path, ref, folder) for a GitHub or GitLab link, or RepoError.
+
+    `ref` and `folder` are "" unless the link names them:
+    github.com/o/r/tree/v1.0/data -> ("github.com", "o/r", "v1.0", "data").
+    A branch with a slash in its name cannot be told from a folder in a
+    link; the separate `ref` field of the request covers it.
     """
     value = str(raw or "").strip()
     if not value:
@@ -811,20 +862,36 @@ def parse_repo_url(raw):
         raise RepoError("That link does not look like a repository.")
     segments = [s for s in parsed.path.split("/") if s]
     if host == "github.com":
-        segments = segments[:2]
+        segments, rest = segments[:2], segments[2:]
     elif host == "gitlab.com":
+        rest = []
         if "-" in segments:
-            segments = segments[:segments.index("-")]
+            at = segments.index("-")
+            segments, rest = segments[:at], segments[at + 1:]
     else:
         raise RepoError("Only GitHub and GitLab repositories can be read. For "
-                        "code elsewhere, choose \"RCC file server\" and point "
-                        "Qresp at its folder.")
+                        "files elsewhere, choose a file server and point "
+                        "Qresp at the folder.")
     if segments and segments[-1].endswith(".git"):
         segments[-1] = segments[-1][:-4]
     if len(segments) < 2 or not all(
             _SEGMENT_RE.match(s) and s not in (".", "..") for s in segments):
         raise RepoError("That link does not look like a repository.")
-    return host, "/".join(segments)
+    ref, folder = "", ""
+    if len(rest) >= 2 and rest[0] in _REF_MARKERS:
+        ref = clean_ref(unquote(rest[1]))
+        if rest[0] in ("tree", "blob"):
+            folder = _clean_folder(rest[2:])
+    return host, "/".join(segments), ref, folder
+
+
+def parse_repo_url(raw):
+    """(host, path) for a GitHub or GitLab repository link, or RepoError.
+
+    Accepts the usual ways of writing one: https URL with or without a
+    trailing /tree/..., a `git@host:path.git` remote, or a bare host/path.
+    """
+    return parse_repo_location(raw)[:2]
 
 
 def _get(url, headers=None, params=None):
@@ -832,6 +899,9 @@ def _get(url, headers=None, params=None):
                             params=params, timeout=REQUEST_TIMEOUT)
     if response.status_code == 404:
         raise RepoError("No public repository was found at that link.", 404)
+    if response.status_code == 422:
+        # GitHub's answer for a branch, tag or commit it does not have.
+        raise RepoError("The repository host could not find that.", 422)
     if response.status_code in (403, 429):
         raise RepoError("The repository host is limiting requests from this "
                         "server. Try again in a while; an administrator can "
@@ -848,13 +918,24 @@ def _github_headers():
     return headers
 
 
-def fetch_github(path):
+def _missing_ref(ref):
+    return RepoError("No branch, tag or commit named \"%s\" was found in that "
+                     "repository." % ref, 404)
+
+
+def fetch_github(path, ref=""):
     api = "https://api.github.com/repos/" + path
     headers = _github_headers()
     info = _get(api, headers).json()
-    branch = info.get("default_branch") or "main"
-    sha = _get("%s/commits/%s" % (api, quote(branch, safe="")),
-               dict(headers, Accept="application/vnd.github.sha")).text.strip()
+    branch = ref or info.get("default_branch") or "main"
+    try:
+        sha = _get("%s/commits/%s" % (api, quote(branch, safe="/")),
+                   dict(headers, Accept="application/vnd.github.sha")
+                   ).text.strip()
+    except RepoError as e:
+        if ref and e.status in (404, 422):
+            raise _missing_ref(ref)
+        raise
     if not re.match(r"^[0-9a-f]{40}$", sha):
         raise RepoError("The repository's latest commit could not be read.",
                         502)
@@ -881,6 +962,7 @@ def fetch_github(path):
         "name": info.get("name") or path.split("/")[-1],
         "url": info.get("html_url") or "https://github.com/" + path,
         "branch": branch,
+        "ref": ref,
         "commit": sha,
         "version": version,
         "files": files[:MAX_TREE_FILES],
@@ -890,12 +972,17 @@ def fetch_github(path):
     }
 
 
-def fetch_gitlab(path):
+def fetch_gitlab(path, ref=""):
     api = "https://gitlab.com/api/v4/projects/" + quote(path, safe="")
     info = _get(api).json()
-    branch = info.get("default_branch") or "main"
-    sha = (_get("%s/repository/commits/%s" % (api, quote(branch, safe="")))
-           .json().get("id") or "")
+    branch = ref or info.get("default_branch") or "main"
+    try:
+        sha = (_get("%s/repository/commits/%s" % (api, quote(branch, safe="")))
+               .json().get("id") or "")
+    except RepoError as e:
+        if ref and e.status == 404:
+            raise _missing_ref(ref)
+        raise
     if not re.match(r"^[0-9a-f]{40}$", sha):
         raise RepoError("The repository's latest commit could not be read.",
                         502)
@@ -925,6 +1012,7 @@ def fetch_gitlab(path):
         "name": info.get("name") or path.split("/")[-1],
         "url": info.get("web_url") or "https://gitlab.com/" + path,
         "branch": branch,
+        "ref": ref,
         "commit": sha,
         "version": version,
         "files": files[:MAX_TREE_FILES],
@@ -950,37 +1038,136 @@ def _read_text(url):
     return content.decode("utf-8", errors="replace")
 
 
-def analyze_repo_url(raw, fetchers=None, read_text=None):
-    """Fetch, read and classify one repository. Network calls are injectable
-    so the whole flow is testable offline."""
-    host, path = parse_repo_url(raw)
-    repo = (fetchers or FETCHERS)[host](path)
-    read_text = read_text or _read_text
-    if not repo["files"]:
-        raise RepoError("The repository has no files.", 404)
+# Kinds of record whose repository is the code itself (read figure first);
+# every other work type keeps its project folder in the repository.
+CODE_WORK_TYPES = ("", "software")
 
-    # Read in parallel: a repository's scripts are where its figure names
-    # are, and hundreds of small raw-file reads one at a time would be slow.
-    wanted = plan_repo_reads(repo["files"])
+
+def is_code_layout(work_type):
+    return str(work_type or "").strip() in CODE_WORK_TYPES
+
+
+def record_files(files):
+    """A record's files in its repository: no tooling, caches or dot-files.
+    The Folder Standard reads every top-level folder, and .github/ or
+    node_modules/ would otherwise make every repository "invalid"."""
+    return [p for p in files
+            if _kept(p) and not posixpath.basename(p).startswith(".")]
+
+
+def dirs_of(files):
+    """Every folder the files are in, as the folder walk would list them."""
+    dirs = set()
+    for path in files:
+        parts = path.split("/")[:-1]
+        for depth in range(1, len(parts) + 1):
+            dirs.add("/".join(parts[:depth]))
+    return sorted(dirs)
+
+
+def _narrow(repo, folder):
+    """The repository, narrowed to one folder inside it."""
+    if not folder:
+        return repo
+    prefix = folder + "/"
+    encoded = quote(folder)
+    return dict(
+        repo,
+        folder=folder,
+        files=[p[len(prefix):] for p in repo["files"] if p.startswith(prefix)],
+        files_base="%s/%s" % (repo["files_base"], encoded),
+        raw_base="%s/%s" % (repo["raw_base"], encoded))
+
+
+REPO_KEYS = ("host", "path", "name", "url", "branch", "ref", "commit",
+             "version", "files_base", "folder")
+
+
+def _repo_summary(repo):
+    return {key: repo.get(key, "") for key in REPO_KEYS}
+
+
+def _read_all(repo, wanted, read_text):
+    """{path: text} for the wanted files at the pinned commit, in parallel.
+    One unreadable file skips its own evidence and nothing else."""
     urls = {p: "%s/%s" % (repo["raw_base"], quote(p)) for p in wanted}
 
     def fetch(path):
         try:
             return path, read_text(urls[path])
         except Exception:
-            # One unreadable file skips its own evidence and nothing else.
             return path, None
 
     with ThreadPoolExecutor(max_workers=READ_WORKERS) as pool:
         results = list(pool.map(fetch, wanted))
     texts = {p: t for p, t in results if t is not None}
-    notes = []
     skipped = len(wanted) - len(texts)
     if skipped:
         print("Repository reads skipped: %d" % skipped)
+    return texts
+
+
+def analyze_repo_url(raw, fetchers=None, read_text=None, ref=None,
+                     work_type=None, boundaries=None, chart_plan=None,
+                     pin_only=False):
+    """Fetch, read and classify one repository. Network calls are injectable
+    so the whole flow is testable offline.
+
+    `ref` (branch, tag or commit) overrides one named in the link.
+    `work_type` chooses how it is read (see the module docstring).
+    `boundaries` / `chart_plan` are the folder analysis's own options, for a
+    repository read as a project folder. `pin_only` stops once the commit is
+    known: the curator's form only needs the pinned root to save.
+    """
+    host, path, link_ref, folder = parse_repo_location(raw)
+    ref = clean_ref(ref) or link_ref
+    fetcher = (fetchers or FETCHERS)[host]
+    repo = fetcher(path, ref) if ref else fetcher(path)
+    repo = _narrow(repo, folder)
+    read_text = read_text or _read_text
+    if not repo["files"]:
+        raise RepoError(
+            "No files were found in %s at that commit." % folder if folder
+            else "The repository has no files.", 404)
+    notes = []
     if repo["truncated"]:
         notes.append("The repository is large; only the first %d files were "
                      "looked at." % len(repo["files"]))
+    if pin_only:
+        return {"root": repo["files_base"], "repo": _repo_summary(repo),
+                "counts": {"files": len(repo["files"])},
+                "truncated": repo["truncated"], "warnings": notes}
+
+    if not is_code_layout(work_type):
+        files = record_files(repo["files"])
+        dirs = dirs_of(files)
+        mode, _roles, _issues = fs.detect_structure(files, dirs)
+        if files and mode != fs.MODE_INVALID:
+            texts = _read_all(repo, plan_evidence_reads(files, dirs, boundaries),
+                              read_text)
+            try:
+                result = analyze_folder_tree(files, dirs, texts,
+                                             boundaries=boundaries,
+                                             chart_plan=chart_plan)
+            except fs.BoundaryError as e:
+                raise RepoError(str(e), 400)
+            out = folder_analysis_response(repo["files_base"], files, dirs,
+                                           texts, result, notes,
+                                           repo["truncated"])
+            print("Repository analysis: host=%s files=%d read=%d layout=folder"
+                  % (repo["host"], len(files), len(texts)))
+            out["repo"] = _repo_summary(repo)
+            out["layout"] = "folder"
+            return out
+        notes.append("The repository is not laid out like a Qresp project "
+                     "folder (charts/, datasets/, scripts/, ...), so its "
+                     "figures were matched to the scripts that write them.")
+        # The repository holds the record's files; it is not one of its tools.
+        repo = dict(repo, name="", version="")
+
+    # Read in parallel: a repository's scripts are where its figure names
+    # are, and hundreds of small raw-file reads one at a time would be slow.
+    texts = _read_all(repo, plan_repo_reads(repo["files"]), read_text)
 
     groups, suggestions, more_notes = analyze_repo_tree(
         repo["files"], texts, repo)
@@ -993,9 +1180,8 @@ def analyze_repo_url(raw, fetchers=None, read_text=None):
         # its file-server folder: the curator's form stores it as the
         # record's file server path, so each file links to this commit.
         "root": repo["files_base"],
-        "repo": {key: repo[key] for key in (
-            "host", "path", "name", "url", "branch", "commit", "version",
-            "files_base")},
+        "repo": _repo_summary(repo),
+        "layout": "figures",
         "counts": dict(counts, files=len(repo["files"])),
         "truncated": repo["truncated"],
         "warnings": notes,
@@ -1014,8 +1200,14 @@ def analyze_repo(body):
     """
     if not get_current_user():
         return {"error": "authentication required"}, 401
+    body = body or {}
     try:
-        return analyze_repo_url((body or {}).get("url")), 200
+        return analyze_repo_url(
+            body.get("url"), ref=body.get("ref"),
+            work_type=body.get("work_type"),
+            boundaries=body.get("boundaries"),
+            chart_plan=body.get("chart_plan"),
+            pin_only=bool(body.get("pin_only"))), 200
     except RepoError as e:
         return {"error": str(e)}, e.status
     except requests.exceptions.RequestException as e:

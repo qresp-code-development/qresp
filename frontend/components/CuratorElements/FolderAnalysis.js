@@ -37,7 +37,8 @@ import {
 import { RegularStyledButton } from "../button";
 import CuratorContext from "../../Context/Curator/curatorContext";
 import AlertContext from "../../Context/Alert/alertContext";
-import { buildFileUrl } from "../../Utils/fileServerUrl";
+import { buildFileUrl, rawFileUrl } from "../../Utils/fileServerUrl";
+import { isRepoFilesPath, workTypeOf } from "../../Utils/workTypes";
 import ConnectionSection, {
   confirmLabel,
   useRowLink,
@@ -104,6 +105,13 @@ const IMPORT_LABELS = {
   dataset: "Import Datasets from RCC",
   script: "Import Scripts from RCC",
   tool: "Import Tools from RCC",
+};
+// The same, for files kept in a GitHub/GitLab repository.
+const REPO_IMPORT_LABELS = {
+  chart: "Import Charts from the repository",
+  dataset: "Import Datasets from the repository",
+  script: "Import Scripts from the repository",
+  tool: "Import Tools from the repository",
 };
 
 // Grouped Unclassified rows rendered before "Show more".
@@ -880,7 +888,7 @@ const ChartImageRow = memo(function ChartImageRow({
       {url ? (
         <Box
           component="img"
-          src={url}
+          src={rawFileUrl(url)}
           alt=""
           sx={{ width: 48, height: 48, objectFit: "contain", border: 1,
                 borderColor: "divider", borderRadius: 1, flexShrink: 0 }}
@@ -992,6 +1000,7 @@ const FolderAnalysis = ({
     rccAnalysisCache,
     cacheRccAnalysis,
     collectDraftState,
+    workType,
   } = useContext(CuratorContext) || {};
   // The same create-and-link the manual forms use. One kind per row-scoped
   // import, so one connection choice covers the batch: every selected
@@ -1004,6 +1013,11 @@ const FolderAnalysis = ({
   // path remains for compatible embedders and tests; the backend validates
   // either form against its own allowed roots.
   const target = (path === undefined ? fileServerPath : path) || "";
+  // Files kept in a GitHub/GitLab repository (pinned .../blob/<commit>) are
+  // read through the repository analysis, which answers in this same format
+  // -- a repository laid out like a project folder gets the folder analysis.
+  const fromRepo = isRepoFilesPath(target);
+  const sourceName = fromRepo ? "the repository" : "the saved RCC folder";
 
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -1201,8 +1215,8 @@ const FolderAnalysis = ({
     setLoading(true);
     setAnalysis(null);
     try {
-      const response = await axios.post("/api/curation/analyze-folder", {
-        path: target,
+      const response = await axios.post(fromRepo ? "/api/curation/analyze-repo" : "/api/curation/analyze-folder", {
+        ...(fromRepo ? { url: target, work_type: workTypeOf(workType) } : { path: target }),
         // Only sent when the curator picked boundaries; the backend
         // validates every path against the tree it just listed.
         ...(chosen && Object.keys(chosen).length
@@ -1748,7 +1762,7 @@ const FolderAnalysis = ({
         title={
           ready
             ? typedGroup
-              ? `Propose ${typedGroup.label.toLowerCase()} from the saved RCC folder`
+              ? `Propose ${typedGroup.label.toLowerCase()} from ${sourceName}`
               : "Propose charts, datasets, scripts and tools from this folder"
             : typedGroup
             ? "Save a file server folder first"
@@ -1765,7 +1779,11 @@ const FolderAnalysis = ({
             onClick={() => analyze()}
             disabled={!ready}
           >
-            {typedGroup ? IMPORT_LABELS[typedGroup.type] : "Analyze RCC Folder"}
+            {typedGroup
+              ? (fromRepo ? REPO_IMPORT_LABELS : IMPORT_LABELS)[typedGroup.type]
+              : fromRepo
+              ? "Analyze the repository"
+              : "Analyze RCC Folder"}
           </RegularStyledButton>
         </Box>
       </Tooltip>
@@ -1790,7 +1808,7 @@ const FolderAnalysis = ({
       >
         <DialogTitle sx={{ flexShrink: 0 }}>
           {typedGroup
-            ? `Import ${typedGroup.label} from RCC`
+            ? `Import ${typedGroup.label} from ${fromRepo ? "the repository" : "RCC"}`
             : "Folder analysis"}
         </DialogTitle>
         <DialogContent
@@ -1814,7 +1832,9 @@ const FolderAnalysis = ({
           {loading && (
             <Box sx={{ display: "flex", gap: 2, alignItems: "center" }}>
               <CircularProgress size={20} />
-              <Typography variant="body2">Reading the folder…</Typography>
+              <Typography variant="body2">
+                {fromRepo ? "Reading the repository…" : "Reading the folder…"}
+              </Typography>
             </Box>
           )}
           {error && <Alert severity="error">{error}</Alert>}
@@ -1825,7 +1845,7 @@ const FolderAnalysis = ({
                   four alerts above the candidates. */}
               <Typography variant="body2" sx={{ mb: 1.5 }}>
                 {typedGroup
-                  ? `Proposed ${typedGroup.label.toLowerCase()} from the saved RCC folder. `
+                  ? `Proposed ${typedGroup.label.toLowerCase()} from ${sourceName}. `
                   : "Proposals from this folder's file names and manifests. "}
                 Nothing is selected, saved or published until you say so.
               </Typography>

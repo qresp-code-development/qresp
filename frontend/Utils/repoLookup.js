@@ -160,3 +160,95 @@ export const referenceFromRepo = (result, current = {}) => ({
   year: result.year || current.year || null,
   url: result.url || current.url || "",
 });
+
+// ---- a record's files kept in a repository ----------------------------------
+//
+// Any record -- not only code -- can keep its figures, data and scripts in a
+// GitHub or GitLab repository. The backend pins it to one commit and hands
+// back https://github.com/<o>/<r>/blob/<commit>[/<folder>] (GitLab:
+// .../-/blob/...), which is stored as the record's file server path, so every
+// file links to that commit (Utils/fileServerUrl draws images from the raw
+// file). Only github.com and gitlab.com are ever read, server side.
+
+const decodePath = (value) => {
+  try {
+    return decodeURIComponent(value || "");
+  } catch (e) {
+    return value || "";
+  }
+};
+
+/** A pinned files root -> { host, hostLabel, path, url, commit, folder,
+ * treeUrl }, or null for anything else (an RCC folder, a bare repo link). */
+export const repoFilesOf = (root) => {
+  const value = String(root || "").trim().replace(/\/+$/, "");
+  let match = value.match(/^https:\/\/(?:www\.)?github\.com\/([^/]+\/[^/]+)\/blob\/([^/]+)(?:\/(.+))?$/i);
+  if (match) {
+    return {
+      host: "github",
+      hostLabel: "GitHub",
+      path: match[1],
+      url: `https://github.com/${match[1]}`,
+      commit: match[2],
+      folder: decodePath(match[3]),
+      treeUrl: value.replace(/\/blob\//i, "/tree/"),
+    };
+  }
+  match = value.match(/^https:\/\/(?:www\.)?gitlab\.com\/(.+?)\/-\/blob\/([^/]+)(?:\/(.+))?$/i);
+  if (match) {
+    return {
+      host: "gitlab",
+      hostLabel: "GitLab",
+      path: match[1],
+      url: `https://gitlab.com/${match[1]}`,
+      commit: match[2],
+      folder: decodePath(match[3]),
+      treeUrl: value.replace(/\/-\/blob\//i, "/-/tree/"),
+    };
+  }
+  return null;
+};
+
+// "abc1234" for a full commit; a branch or tag name is left as it is.
+export const shortCommit = (commit) =>
+  /^[0-9a-f]{40}$/i.test(String(commit || "")) ? String(commit).slice(0, 7) : String(commit || "");
+
+// The link the curator would type to get this root again: the repository,
+// or the folder inside it at the pinned commit.
+export const repoLinkOf = (root) => {
+  const info = repoFilesOf(root);
+  if (!info) return "";
+  return info.folder ? info.treeUrl : info.url;
+};
+
+const repoErrorOf = (err) =>
+  (err && err.response && err.response.data && err.response.data.error) ||
+  "The repository could not be read. Check the link and try again.";
+
+/** Pin a repository (optionally a branch, tag or commit) for a record's
+ * files, without reading them: resolves to { root, repo } or rejects with an
+ * Error whose message the curator can act on. */
+export const pinRepoFiles = ({ url, ref, workType }) =>
+  axios
+    .post("/api/curation/analyze-repo", {
+      url: String(url || "").trim(),
+      ...(String(ref || "").trim() ? { ref: String(ref).trim() } : {}),
+      work_type: workType || "paper",
+      pin_only: true,
+    })
+    .then((res) => res.data || {})
+    .catch((err) => {
+      throw new Error(repoErrorOf(err));
+    });
+
+/** Read a repository as a record's files (the guided import): the
+ * analyze-folder response when it is laid out like a project folder,
+ * otherwise the figure-first one. */
+export const analyzeRepoFiles = ({ url, ref, workType }) =>
+  axios
+    .post("/api/curation/analyze-repo", {
+      url: String(url || "").trim(),
+      ...(String(ref || "").trim() ? { ref: String(ref).trim() } : {}),
+      work_type: workType || "paper",
+    })
+    .then((res) => res.data || {});
