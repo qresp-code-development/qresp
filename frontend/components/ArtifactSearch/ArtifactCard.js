@@ -1,8 +1,20 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import NextLink from "next/link";
 
-import { Box, Chip, Link, Paper, Tooltip, Typography } from "@mui/material";
+import {
+  Box,
+  ButtonBase,
+  Chip,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  Link,
+  Paper,
+  Tooltip,
+  Typography,
+} from "@mui/material";
 import {
   AutoAwesome,
   BuildOutlined,
@@ -22,6 +34,7 @@ import {
   recordHref,
   splitHighlights,
 } from "../../Utils/artifactSearch";
+import { isMixedContent, isPdfFile } from "../../Utils/fileServerUrl";
 
 const ICONS = {
   figure: InsertChartOutlined,
@@ -71,48 +84,167 @@ export const KindChip = ({ kind, size = "small" }) => {
 
 KindChip.propTypes = { kind: PropTypes.string, size: PropTypes.string };
 
-// The left column: the figure itself when it can be shown, else the kind's icon.
-const Thumb = ({ result }) => {
+// True once the element has come near the viewport (and stays true), so a
+// page of PDF figures does not start twenty PDF viewers at once.
+const useNearViewport = () => {
+  const ref = useRef(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || near) return undefined;
+    if (typeof window === "undefined" || !("IntersectionObserver" in window)) {
+      setNear(true);
+      return undefined;
+    }
+    const observer = new window.IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setNear(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "300px" }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [near]);
+  return [ref, near];
+};
+
+// A figure as the record page shows it: an image as <img>, a PDF in the
+// browser's own PDF viewer (no toolbar). `size` "thumb" or "large".
+export const FigurePreview = ({ result, size = "thumb" }) => {
   const [broken, setBroken] = useState(false);
-  const look = KIND_LOOK[result.type] || KIND_LOOK.dataset;
-  const Icon = ICONS[result.type] || StorageOutlined;
-  const src = result.type === "figure" && !broken ? imageLink(result) : "";
+  const [ref, near] = useNearViewport();
+  const url = imageLink(result);
+  const pdf = isPdfFile(result.image);
+  const blocked = url && isMixedContent(url);
+  const large = size === "large";
+  const look = KIND_LOOK.figure;
+
+  if (!url || broken || blocked) {
+    return (
+      <Box
+        ref={ref}
+        sx={{ height: "100%", width: "100%", display: "flex", flexDirection: "column",
+              alignItems: "center", justifyContent: "center", gap: 0.5, bgcolor: look.fill }}
+        data-testid="figure-preview-missing"
+      >
+        <InsertChartOutlined sx={{ color: look.accent, fontSize: large ? 56 : 32 }} aria-hidden />
+        {large ? (
+          <Typography variant="body2" color="text.secondary">
+            {blocked
+              ? "This page is HTTPS and the file server is HTTP, so the browser blocks the figure."
+              : "The figure could not be loaded from the file server."}
+          </Typography>
+        ) : null}
+      </Box>
+    );
+  }
+
+  if (pdf) {
+    return (
+      <Box ref={ref} sx={{ height: "100%", width: "100%", bgcolor: "#fff" }}>
+        {near ? (
+          <Box
+            component="object"
+            data={`${url}#toolbar=0&navpanes=0&scrollbar=0&view=Fit`}
+            type="application/pdf"
+            aria-label={result.label}
+            data-testid="figure-preview-pdf"
+            sx={{ display: "block", width: "100%", height: "100%", border: 0,
+                  // The thumbnail is a picture to click, not a viewer to scroll.
+                  pointerEvents: large ? "auto" : "none" }}
+          >
+            {/* Shown only where the browser has no inline PDF viewer. */}
+            <Box sx={{ height: "100%", display: "flex", flexDirection: "column", alignItems: "center",
+                       justifyContent: "center", gap: 0.5, bgcolor: look.fill }}>
+              <PictureAsPdf sx={{ color: "#800000", fontSize: large ? 56 : 30 }} aria-hidden />
+              <Typography variant="caption" color="text.secondary">PDF figure</Typography>
+            </Box>
+          </Box>
+        ) : null}
+      </Box>
+    );
+  }
+
   return (
-    <Box
-      sx={{
-        width: { xs: 64, sm: 112 },
-        height: { xs: 64, sm: 84 },
-        flexShrink: 0,
-        borderRadius: 1.5,
-        border: "1px solid",
-        borderColor: src ? "divider" : `${look.accent}33`,
-        bgcolor: src ? "#fff" : look.fill,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        overflow: "hidden",
-      }}
-    >
-      {src ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={src}
-          alt={result.label}
-          loading="lazy"
-          onError={() => setBroken(true)}
-          style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
-        />
-      ) : (
-        <Icon sx={{ color: look.accent, fontSize: 32 }} aria-hidden />
-      )}
+    <Box ref={ref} sx={{ height: "100%", width: "100%", display: "flex", alignItems: "center",
+                         justifyContent: "center", bgcolor: "#fff" }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={url}
+        alt={result.text || result.label}
+        loading="lazy"
+        onError={() => setBroken(true)}
+        data-testid="figure-preview-image"
+        style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+      />
     </Box>
   );
 };
 
-Thumb.propTypes = { result: PropTypes.object.isRequired };
+FigurePreview.propTypes = { result: PropTypes.object.isRequired, size: PropTypes.string };
+
+// The left column: the figure itself (click for a large view), else the
+// kind's icon.
+const Thumb = ({ result, onOpen }) => {
+  const look = KIND_LOOK[result.type] || KIND_LOOK.dataset;
+  const Icon = ICONS[result.type] || StorageOutlined;
+  const figure = result.type === "figure" && result.image;
+  const box = {
+    width: figure ? { xs: 96, sm: 176 } : { xs: 56, sm: 72 },
+    height: figure ? { xs: 80, sm: 132 } : { xs: 56, sm: 72 },
+    flexShrink: 0,
+    borderRadius: 1.5,
+    border: "1px solid",
+    borderColor: figure ? "divider" : `${look.accent}33`,
+    bgcolor: figure ? "#fff" : look.fill,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+    position: "relative",
+    p: 0,
+  };
+  if (!figure) {
+    return (
+      <Box sx={box}>
+        <Icon sx={{ color: look.accent, fontSize: 30 }} aria-hidden />
+      </Box>
+    );
+  }
+  return (
+    <ButtonBase
+      onClick={onOpen}
+      aria-label={`View ${result.label} larger`}
+      data-testid="figure-thumb"
+      sx={{
+        ...box,
+        "&:hover .zoom-hint, &:focus-visible .zoom-hint": { opacity: 1 },
+        "&:focus-visible": { outline: "2px solid #800000", outlineOffset: 2 },
+      }}
+    >
+      <FigurePreview result={result} />
+      <Box
+        className="zoom-hint"
+        aria-hidden
+        sx={{ position: "absolute", right: 4, bottom: 4, opacity: 0, transition: "opacity 120ms",
+              bgcolor: "rgba(255,255,255,0.92)", borderRadius: 1, px: 0.5, display: "flex",
+              alignItems: "center", gap: 0.25, fontSize: "0.7rem", color: "#333",
+              boxShadow: "0 1px 3px rgba(0,0,0,0.15)" }}
+      >
+        <ZoomIn sx={{ fontSize: 14 }} /> View
+      </Box>
+    </ButtonBase>
+  );
+};
+
+Thumb.propTypes = { result: PropTypes.object.isRequired, onOpen: PropTypes.func };
 
 const ArtifactCard = ({ result, terms, origin }) => {
   const [expanded, setExpanded] = useState(false);
+  const [viewing, setViewing] = useState(false);
   const record = result.record || {};
   const text = result.text || "";
   const long = text.length > 260;
@@ -134,7 +266,7 @@ const ArtifactCard = ({ result, terms, origin }) => {
         "&:hover": { borderColor: "#80000055", boxShadow: "0 2px 10px rgba(0,0,0,0.05)" },
       }}
     >
-      <Thumb result={result} />
+      <Thumb result={result} onOpen={() => setViewing(true)} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
           <KindChip kind={result.type} />
@@ -316,6 +448,39 @@ const ArtifactCard = ({ result, terms, origin }) => {
           </Link>
         </Box>
       </Box>
+      {viewing ? (
+        <Dialog open onClose={() => setViewing(false)} maxWidth="lg" fullWidth aria-labelledby={`view-${result.key}`}>
+          <DialogTitle id={`view-${result.key}`} sx={{ pr: 6, fontWeight: 700 }}>
+            {result.label}
+            <Typography component="span" variant="body2" sx={{ display: "block", color: "text.secondary", fontWeight: 400 }}>
+              {record.title}
+            </Typography>
+            <IconButton aria-label="Close" onClick={() => setViewing(false)} sx={{ position: "absolute", right: 8, top: 8 }}>
+              <Close />
+            </IconButton>
+          </DialogTitle>
+          <DialogContent dividers>
+            <Box sx={{ height: { xs: "55vh", md: "68vh" }, border: "1px solid", borderColor: "divider", borderRadius: 1, overflow: "hidden" }}>
+              <FigurePreview result={result} size="large" />
+            </Box>
+            {result.text ? (
+              <Typography variant="body2" sx={{ mt: 1.5, color: "#444" }}>
+                {result.text}
+              </Typography>
+            ) : null}
+            <Box sx={{ display: "flex", gap: 2, mt: 1.5, flexWrap: "wrap" }}>
+              {imageLink(result) ? (
+                <Link href={imageLink(result)} target="_blank" rel="noopener noreferrer" sx={{ color: "#800000", fontWeight: 600 }}>
+                  Open file
+                </Link>
+              ) : null}
+              <Link component={NextLink} href={recordHref(result, origin)} sx={{ color: "#800000", fontWeight: 600 }}>
+                Open record
+              </Link>
+            </Box>
+          </DialogContent>
+        </Dialog>
+      ) : null}
     </Paper>
   );
 };
