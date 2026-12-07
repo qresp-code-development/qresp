@@ -252,6 +252,14 @@ describe("a record whose files are in a repository", () => {
 });
 
 describe("the guided setup for a paper whose files are in a repository", () => {
+  // The guided setup looks the paper up on arXiv (and more) as soon as it
+  // opens; every request it makes gets an empty answer unless a test says
+  // otherwise. (Without this the automock returns undefined and `.then` throws.)
+  beforeEach(() => {
+    axios.post.mockResolvedValue({ data: {} });
+    axios.get.mockResolvedValue({ data: {} });
+  });
+
   const blank = {
     workType: "paper",
     curatorInfo: { firstName: "", middleName: "", lastName: "", emailId: "", affiliation: "" },
