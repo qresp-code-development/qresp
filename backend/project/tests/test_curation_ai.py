@@ -366,6 +366,73 @@ class TestAdminsHaveNoDailyLimit(AiTestBase):
             self.assertFalse(assist.quota_exempt(""))
 
 
+class TestSiteWideDailyLimit(AiTestBase):
+    """One ceiling for everyone without an exemption, however many accounts
+    they make; admins are neither counted toward it nor refused by it."""
+
+    ANSWER = TestAdminsHaveNoDailyLimit.ANSWER
+
+    def site(self, count=None):
+        from datetime import datetime
+        from project import assist
+        from project.models import AssistUsage
+        day = datetime.utcnow().strftime("%Y-%m-%d")
+        if count is not None:
+            AssistUsage.objects(email=assist.SITE_USAGE_KEY, day=day).update_one(
+                set__count=count, upsert=True)
+        row = AssistUsage.objects(email=assist.SITE_USAGE_KEY, day=day).first()
+        return row.count if row else 0
+
+    def ask(self, answer=None, error=None):
+        with mock.patch("project.assist.call_gemini",
+                        return_value=(answer if error is None else None, error)):
+            return self.post("/api/curation/suggest-figure-keywords",
+                             {"consent": True, "figures": FIGURES})
+
+    def test_ordinary_calls_count_toward_the_site_total(self):
+        self.login()
+        self.assertEqual(200, self.ask(self.ANSWER).status_code)
+        self.assertEqual(1, self.site())
+
+    def test_a_new_account_is_refused_once_the_site_total_is_spent(self):
+        from project import assist
+        from project.models import AssistUsage
+        with mock.patch.dict(os.environ, {"QRESP_AI_MAX_REQUESTS_PER_DAY_TOTAL": "5"}):
+            self.site(5)
+            self.login("fresh@example.com")
+            response = self.ask(self.ANSWER)
+        self.assertEqual(429, response.status_code)
+        self.assertEqual(assist.SITE_LIMIT_MESSAGE, response.json()["error"])
+        # Both counters were given back: the refusal costs nothing.
+        self.assertEqual(5, self.site())
+        self.assertEqual(0, AssistUsage.objects(email="fresh@example.com").first().count)
+
+    def test_admins_are_not_counted_or_refused_site_wide(self):
+        with mock.patch("project.auth._admin_emails", return_value={"boss@example.com"}), \
+                mock.patch.dict(os.environ, {"QRESP_AI_MAX_REQUESTS_PER_DAY_TOTAL": "5"}):
+            self.site(5)
+            self.login("boss@example.com")
+            self.assertEqual(200, self.ask(self.ANSWER).status_code)
+        self.assertEqual(5, self.site())
+
+    def test_a_failed_call_is_refunded_to_the_site_total(self):
+        from project import assist
+        self.login()
+        error = assist.ProviderError("down", assist.ERROR_UNAVAILABLE)
+        self.ask(error=error)
+        self.assertEqual(0, self.site())
+
+    def test_the_default_and_a_bad_setting(self):
+        from project import assist
+        self.assertEqual(200, assist.site_daily_limit())
+        with mock.patch.dict(os.environ, {"QRESP_AI_MAX_REQUESTS_PER_DAY_TOTAL": "nope"}):
+            self.assertEqual(200, assist.site_daily_limit())
+
+    def test_the_site_key_cannot_be_a_sign_in_email(self):
+        from project import assist
+        self.assertNotIn("@", assist.SITE_USAGE_KEY)
+
+
 class TestModelFallback(unittest.TestCase):
     def setUp(self):
         from project import assist

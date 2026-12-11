@@ -674,9 +674,12 @@ class TestDescribeEndpoint(unittest.TestCase):
         provider.assert_not_called()
 
     def test_one_request_spends_exactly_one_quota_unit(self):
+        from project.assist import SITE_USAGE_KEY
         from project.models import AssistUsage
         self.describe({"consent": True, "items": [self.item()]})
-        self.assertEqual(sum(u.count for u in AssistUsage.objects()), 1)
+        # One unit for the curator, and the same unit on the site-wide total.
+        self.assertEqual(sum(u.count for u in AssistUsage.objects(email__ne=SITE_USAGE_KEY)), 1)
+        self.assertEqual(sum(u.count for u in AssistUsage.objects(email=SITE_USAGE_KEY)), 1)
 
     def test_a_refused_request_spends_no_quota(self):
         from project.models import AssistUsage

@@ -40,6 +40,7 @@ from project import folderstandard as fs
 from project.auth import csrf_protect, get_current_user
 from project.assist import (
     _consume_daily_quota,
+    quota_message,
     _gemini_config,
     _gemini_ready,
     _normalize_keywords,
@@ -1975,8 +1976,7 @@ def describe_candidates(body):
         print("Folder AI usage counter failed: %s" % type(e).__name__)
         return {"error": "AI descriptions are temporarily unavailable."}, 503
     if not allowed:
-        return {"error": "You have reached today's AI suggestion limit; "
-                         "please try again tomorrow."}, 429
+        return {"error": quota_message(allowed)}, 429
 
     # The evidence bundle, exactly as documented: the paper as BACKGROUND, the
     # artifact and its inventory, and the boundary-confined sources. One
