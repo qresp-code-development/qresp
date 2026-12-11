@@ -350,3 +350,21 @@ describe("Advanced Search server failures", () => {
     expect(setAlert).not.toHaveBeenCalled();
   });
 });
+
+// Records are not only papers, and the publication dropdown lists journals,
+// so the field labels say "Authors" and "Journal".
+describe("Advanced Search field labels", () => {
+  it("labels the author and journal fields for every kind of record", async () => {
+    const user = userEvent.setup();
+    await renderSearch();
+    await user.click(screen.getByRole("button", { name: /advanced search/i }));
+    // The sort menu also says "Journal"; look only inside the form.
+    const form = within(screen.getByRole("button", { name: /^search$/i }).closest("form"));
+
+    expect(form.getByText("Authors")).toBeInTheDocument();
+    expect(form.getByText("Journal")).toBeInTheDocument();
+    expect(form.getByPlaceholderText("Enter journal name(s)")).toBeInTheDocument();
+    expect(form.queryByText(/paper authors/i)).toBeNull();
+    expect(form.queryByText(/^publication$/i)).toBeNull();
+  });
+});
