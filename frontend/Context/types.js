@@ -55,6 +55,8 @@ export const DELETE = "DELETE";
 // Curator Workflow Actions
 export const SET_NODES = "SET_NODES";
 export const SET_EDGES = "SET_EDGES";
+// Where the curator put each workflow box: {id: {x, y}}.
+export const SET_WORKFLOW_POSITIONS = "SET_WORKFLOW_POSITIONS";
 export const ADD_NODE = "ADD_NODE";
 export const ADD_EDGE = "ADD_EDGE";
 export const DELETE_NODE = "DELETE_NODE";

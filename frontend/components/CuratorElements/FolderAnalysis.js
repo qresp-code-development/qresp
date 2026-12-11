@@ -37,12 +37,14 @@ import {
 import { RegularStyledButton } from "../button";
 import CuratorContext from "../../Context/Curator/curatorContext";
 import AlertContext from "../../Context/Alert/alertContext";
-import { buildFileUrl } from "../../Utils/fileServerUrl";
+import { buildFileUrl, rawFileUrl } from "../../Utils/fileServerUrl";
+import { isRepoFilesPath, workTypeOf } from "../../Utils/workTypes";
 import ConnectionSection, {
   confirmLabel,
   useRowLink,
 } from "../CuratorForms/ConnectionSection";
 import { intentProblem } from "../../Utils/connectionIntent";
+import { AI_PRIVACY, AI_PROVIDER, AI_RESTRICTIONS, AI_WHERE } from "../../Utils/aiProvider";
 import {
   aiTargets,
   APPLIED,
@@ -103,6 +105,13 @@ const IMPORT_LABELS = {
   dataset: "Import Datasets from RCC",
   script: "Import Scripts from RCC",
   tool: "Import Tools from RCC",
+};
+// The same, for files kept in a GitHub/GitLab repository.
+const REPO_IMPORT_LABELS = {
+  chart: "Import Charts from the repository",
+  dataset: "Import Datasets from the repository",
+  script: "Import Scripts from the repository",
+  tool: "Import Tools from the repository",
 };
 
 // Grouped Unclassified rows rendered before "Show more".
@@ -879,7 +888,7 @@ const ChartImageRow = memo(function ChartImageRow({
       {url ? (
         <Box
           component="img"
-          src={url}
+          src={rawFileUrl(url)}
           alt=""
           sx={{ width: 48, height: 48, objectFit: "contain", border: 1,
                 borderColor: "divider", borderRadius: 1, flexShrink: 0 }}
@@ -991,6 +1000,7 @@ const FolderAnalysis = ({
     rccAnalysisCache,
     cacheRccAnalysis,
     collectDraftState,
+    workType,
   } = useContext(CuratorContext) || {};
   // The same create-and-link the manual forms use. One kind per row-scoped
   // import, so one connection choice covers the batch: every selected
@@ -1003,6 +1013,11 @@ const FolderAnalysis = ({
   // path remains for compatible embedders and tests; the backend validates
   // either form against its own allowed roots.
   const target = (path === undefined ? fileServerPath : path) || "";
+  // Files kept in a GitHub/GitLab repository (pinned .../blob/<commit>) are
+  // read through the repository analysis, which answers in this same format
+  // -- a repository laid out like a project folder gets the folder analysis.
+  const fromRepo = isRepoFilesPath(target);
+  const sourceName = fromRepo ? "the repository" : "the saved RCC folder";
 
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -1200,8 +1215,8 @@ const FolderAnalysis = ({
     setLoading(true);
     setAnalysis(null);
     try {
-      const response = await axios.post("/api/curation/analyze-folder", {
-        path: target,
+      const response = await axios.post(fromRepo ? "/api/curation/analyze-repo" : "/api/curation/analyze-folder", {
+        ...(fromRepo ? { url: target, work_type: workTypeOf(workType) } : { path: target }),
         // Only sent when the curator picked boundaries; the backend
         // validates every path against the tree it just listed.
         ...(chosen && Object.keys(chosen).length
@@ -1747,7 +1762,7 @@ const FolderAnalysis = ({
         title={
           ready
             ? typedGroup
-              ? `Propose ${typedGroup.label.toLowerCase()} from the saved RCC folder`
+              ? `Propose ${typedGroup.label.toLowerCase()} from ${sourceName}`
               : "Propose charts, datasets, scripts and tools from this folder"
             : typedGroup
             ? "Save a file server folder first"
@@ -1764,7 +1779,11 @@ const FolderAnalysis = ({
             onClick={() => analyze()}
             disabled={!ready}
           >
-            {typedGroup ? IMPORT_LABELS[typedGroup.type] : "Analyze RCC Folder"}
+            {typedGroup
+              ? (fromRepo ? REPO_IMPORT_LABELS : IMPORT_LABELS)[typedGroup.type]
+              : fromRepo
+              ? "Analyze the repository"
+              : "Analyze RCC Folder"}
           </RegularStyledButton>
         </Box>
       </Tooltip>
@@ -1789,7 +1808,7 @@ const FolderAnalysis = ({
       >
         <DialogTitle sx={{ flexShrink: 0 }}>
           {typedGroup
-            ? `Import ${typedGroup.label} from RCC`
+            ? `Import ${typedGroup.label} from ${fromRepo ? "the repository" : "RCC"}`
             : "Folder analysis"}
         </DialogTitle>
         <DialogContent
@@ -1813,7 +1832,9 @@ const FolderAnalysis = ({
           {loading && (
             <Box sx={{ display: "flex", gap: 2, alignItems: "center" }}>
               <CircularProgress size={20} />
-              <Typography variant="body2">Reading the folder…</Typography>
+              <Typography variant="body2">
+                {fromRepo ? "Reading the repository…" : "Reading the folder…"}
+              </Typography>
             </Box>
           )}
           {error && <Alert severity="error">{error}</Alert>}
@@ -1824,7 +1845,7 @@ const FolderAnalysis = ({
                   four alerts above the candidates. */}
               <Typography variant="body2" sx={{ mb: 1.5 }}>
                 {typedGroup
-                  ? `Proposed ${typedGroup.label.toLowerCase()} from the saved RCC folder. `
+                  ? `Proposed ${typedGroup.label.toLowerCase()} from ${sourceName}. `
                   : "Proposals from this folder's file names and manifests. "}
                 Nothing is selected, saved or published until you say so.
               </Typography>
@@ -2472,7 +2493,7 @@ const FolderAnalysis = ({
       >
         <DialogTitle>
           Send “{aiConsentOpen ? labelOf(aiConsentOpen).primary : ""}” to
-          Gemini?
+          {" "}{AI_PROVIDER}?
         </DialogTitle>
         <DialogContent dividers>
           {/* Short on purpose.
@@ -2493,7 +2514,7 @@ const FolderAnalysis = ({
             <Typography variant="body2" gutterBottom data-testid="ai-consent-scope">
               Sends this candidate&rsquo;s readable evidence — file names and
               the short text Qresp has already read from its own folder — plus
-              the paper&rsquo;s title and abstract, and asks Gemini for{" "}
+              the paper&rsquo;s title and abstract, and asks {AI_PROVIDER} for{" "}
               <strong>
                 {Object.keys(aiTargets(aiConsentOpen.kind))
                   .map((slot) =>
@@ -2511,6 +2532,9 @@ const FolderAnalysis = ({
             Suggestions only — nothing is filled in, saved or published for
             you.
           </Typography>
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>
+            {AI_WHERE} {AI_PRIVACY}
+          </Typography>
           {/* The one case where the answer is predictable, and worth saying
               before a request rather than after it. */}
           {aiConsentOpen && !(aiConsentOpen.ai_sources || []).length ? (
@@ -2527,12 +2551,12 @@ const FolderAnalysis = ({
                 slotProps={{
                   input: {
                     "aria-label":
-                      "I agree to send this evidence to Gemini for this request",
+                      "I agree to send this evidence to Claude for this request",
                   },
                 }}
               />
             }
-            label="Send this evidence to Gemini for this request."
+            label={`Send this evidence to ${AI_PROVIDER} for this request. ${AI_RESTRICTIONS}`}
           />
         </DialogContent>
         <DialogActions>

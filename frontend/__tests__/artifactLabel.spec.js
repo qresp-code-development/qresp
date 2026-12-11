@@ -1,4 +1,4 @@
-import { artifactLabel, figureLabel } from "../Utils/artifactLabel";
+import { artifactLabel, figureLabel, fileNameOf } from "../Utils/artifactLabel";
 import createNode from "../components/Workflow/Nodes";
 import { rowLabel } from "../components/CuratorElements/FigureWorkspace";
 
@@ -83,5 +83,57 @@ describe("a figure is named by its number", () => {
   it("falls back to the caption without a number", () => {
     expect(artifactLabel({ caption: "Long caption", number: "" }, "c1")).toBe("Long caption");
     expect(figureLabel(undefined)).toBe("");
+  });
+});
+
+describe("an artifact nobody has named is called by its file", () => {
+  // "Untitled script (s0)" says nothing a curator can recognise; the file
+  // the script IS says everything.
+  it("names a script by its file", () => {
+    expect(artifactLabel({ readme: "", files: ["/project/run/plot_dos.py"] }, "s0")).toBe(
+      "plot_dos.py"
+    );
+    expect(
+      artifactLabel({ files: ["https://github.com/o/r/blob/abc/src/fit.py?raw=1"] }, "s1")
+    ).toBe("fit.py");
+  });
+
+  it("names a folder by the folder", () => {
+    expect(artifactLabel({ files: ["/project/run/analysis/"] }, "s0")).toBe("analysis");
+  });
+
+  it("says how many more files there are", () => {
+    expect(artifactLabel({ files: ["a/one.py", "a/two.py", "a/three.py"] }, "s0")).toBe(
+      "one.py (+2 more)"
+    );
+  });
+
+  it("does not let a blank description hide the file", () => {
+    expect(artifactLabel({ readme: "   ", files: ["dos.dat"] }, "d0")).toBe("dos.dat");
+  });
+
+  it("still prefers the curator's own words", () => {
+    expect(artifactLabel({ readme: "Plots the DOS", files: ["plot.py"] }, "s0")).toBe(
+      "Plots the DOS"
+    );
+  });
+
+  it("names a figure by its image, never by what it was made from", () => {
+    expect(artifactLabel({ caption: "", imageFile: "figs/fig2.png" }, "c0")).toBe("fig2.png");
+    expect(artifactLabel({ caption: "", files: ["dos.dat"] }, "c0")).toBe(
+      "Untitled Figure (c0)"
+    );
+  });
+
+  it("falls back to a legacy link, then to Untitled", () => {
+    expect(fileNameOf({ files: [], URLs: ["https://zenodo.org/record/123/"] }, "d0")).toBe(
+      "zenodo.org/record/123"
+    );
+    expect(artifactLabel({ files: [], URLs: [] }, "s3")).toBe("Untitled Script (s3)");
+  });
+
+  it("writes the file name on the drawing's box too", () => {
+    const node = createNode("s0", { s: { s0: { readme: "", files: ["/x/run.sh"] } } }, true);
+    expect(node.label).toBe("<b>SCRIPT</b>\nrun.sh");
   });
 });

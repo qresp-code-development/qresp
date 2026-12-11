@@ -27,6 +27,7 @@ import {
   hasEdge,
   inferEdgeType,
   laneOf,
+  planLinks,
   toStoredEdge,
   wouldCycle,
 } from "../Utils/workflowGraph";
@@ -501,5 +502,63 @@ describe("links_to across the five by five matrix", () => {
     expect(inferEdgeType("d0", "s0")).toBe(CONSUMES);
     expect(inferEdgeType("s0", "s1")).toBe(FEEDS_INTO);
     expect(inferEdgeType("c0", "d0")).toBe("");
+  });
+});
+
+describe("linking many boxes at once", () => {
+  const IDS = ["d0", "d1", "s0", "s1", "c0", "c1"];
+
+  it("links every source to every target", () => {
+    const { add, loops, skipped } = planLinks(["d0", "d1"], ["s0", "s1"], IDS, []);
+    expect(add).toEqual([
+      { from: "d0", to: "s0", type: LINKS_TO },
+      { from: "d0", to: "s1", type: LINKS_TO },
+      { from: "d1", to: "s0", type: LINKS_TO },
+      { from: "d1", to: "s1", type: LINKS_TO },
+    ]);
+    expect(loops).toEqual([]);
+    expect(skipped).toEqual([]);
+  });
+
+  it("never links a box to itself", () => {
+    const { add, skipped } = planLinks(["s0", "s1"], ["s1", "c0"], IDS, []);
+    expect(add.map((e) => `${e.from}>${e.to}`)).toEqual(["s0>s1", "s0>c0", "s1>c0"]);
+    expect(skipped).toEqual([
+      expect.objectContaining({ from: "s1", to: "s1", reason: expect.stringMatching(/itself/) }),
+    ]);
+  });
+
+  it("skips a pair already connected that way, whatever its type", () => {
+    const existing = [{ from: "s0", to: "c0", type: GENERATES }, ["d0", "s0"]];
+    const { add, skipped } = planLinks(["s0", "d0"], ["c0", "s0"], IDS, existing);
+    expect(add).toEqual([{ from: "d0", to: "c0", type: LINKS_TO }]);
+    expect(skipped.map((e) => `${e.from}>${e.to}`).sort()).toEqual(
+      ["d0>s0", "s0>c0", "s0>s0"].sort()
+    );
+  });
+
+  it("does not repeat itself when a box is listed twice", () => {
+    const { add } = planLinks(["d0", "d0"], ["s0", "s0"], IDS, []);
+    expect(add).toEqual([{ from: "d0", to: "s0", type: LINKS_TO }]);
+  });
+
+  it("refuses an endpoint the paper does not have", () => {
+    const { add, skipped } = planLinks(["d0"], ["s9"], IDS, []);
+    expect(add).toEqual([]);
+    expect(skipped[0].reason).toMatch(/does not have/);
+  });
+
+  it("holds back an arrow that would close a loop, for the curator to confirm", () => {
+    const existing = [{ from: "s0", to: "s1", type: LINKS_TO }];
+    const { add, loops } = planLinks(["s1"], ["s0", "c0"], IDS, existing);
+    expect(add).toEqual([{ from: "s1", to: "c0", type: LINKS_TO }]);
+    expect(loops).toEqual([{ from: "s1", to: "s0", type: LINKS_TO }]);
+  });
+
+  it("judges a loop against the arrows the same batch makes", () => {
+    // s0 -> s1 is made first; s1 -> s0 would then close a loop.
+    const { add, loops } = planLinks(["s0", "s1"], ["s1", "s0"], IDS, []);
+    expect(add).toEqual([{ from: "s0", to: "s1", type: LINKS_TO }]);
+    expect(loops).toEqual([{ from: "s1", to: "s0", type: LINKS_TO }]);
   });
 });

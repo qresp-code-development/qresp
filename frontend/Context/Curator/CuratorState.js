@@ -32,6 +32,7 @@ import {
   UNLINK,
   SET_NODES,
   SET_EDGES,
+  SET_WORKFLOW_POSITIONS,
 } from "../types";
 
 const CuratorState = (props) => {
@@ -571,6 +572,9 @@ const CuratorState = (props) => {
 
   const setNodes = (nodes) => dispatch({ type: SET_NODES, payload: nodes });
   const setEdges = (edges) => dispatch({ type: SET_EDGES, payload: edges });
+  // Saved with the workflow, so the record shows the boxes where they were left.
+  const setWorkflowPositions = (positions) =>
+    dispatch({ type: SET_WORKFLOW_POSITIONS, payload: positions });
   const addEdge = (edge) => dispatch({ type: ADD_EDGE, payload: edge });
   const deleteEdge = (edge) => dispatch({ type: DELETE_EDGE, payload: edge });
   // Remove one connection by its endpoints, leaving both artifacts and all
@@ -639,6 +643,7 @@ const CuratorState = (props) => {
         del,
         setNodes,
         setEdges,
+        setWorkflowPositions,
         addEdge,
         deleteEdge,
         unlink,

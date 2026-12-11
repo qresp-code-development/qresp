@@ -102,7 +102,7 @@ const openAndSend = async (user, data) => {
   axios.post.mockResolvedValue({ data });
   await user.click(
     screen.getByRole("checkbox", {
-      name: /i agree to send these details to gemini/i,
+      name: /i agree to send these details to claude/i,
     })
   );
   await user.click(
@@ -216,7 +216,13 @@ describe("Suggest Keywords with AI", () => {
     expect(text).toMatch(/keywords already used across qresp/i);
     expect(text).toMatch(/does not send any file, notebook or image/i);
     expect(text).toMatch(/file path or rcc url/i);
-    expect(text).toMatch(/nothing is stored or published/i);
+    expect(text).toMatch(/nothing is published/i);
+    // Who receives it, where, and what happens to it.
+    expect(text).toMatch(/sends to claude/i);
+    expect(text).toMatch(/university of chicago's own amazon web services/i);
+    expect(text).toMatch(/qresp does not save what is sent/i);
+    expect(text).toMatch(/not confidential and not restricted by a sponsor/i);
+    expect(text).not.toMatch(/gemini/i);
   });
 
   it("posts only the allowlisted request", async () => {
@@ -294,7 +300,7 @@ describe("Suggest Keywords with AI", () => {
     axios.post.mockResolvedValue({ data: SUGGESTIONS });
     await user.click(
       screen.getByRole("checkbox", {
-        name: /i agree to send these details to gemini/i,
+        name: /i agree to send these details to claude/i,
       })
     );
     await user.click(
@@ -344,7 +350,7 @@ describe("each failure says something different", () => {
     axios.post.mockRejectedValue({ response: { status, data: { error } } });
     await user.click(
       screen.getByRole("checkbox", {
-        name: /i agree to send these details to gemini/i,
+        name: /i agree to send these details to claude/i,
       })
     );
     await user.click(

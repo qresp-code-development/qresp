@@ -39,7 +39,6 @@ describe("explorer getServerSideProps", () => {
       "utf8"
     );
     expect(source).not.toMatch(/paperstack\.uchicago\.edu/i);
-    expect(source).not.toMatch(/duke\.edu/i);
     expect(source).not.toMatch(/\b65\b/);
   });
 });

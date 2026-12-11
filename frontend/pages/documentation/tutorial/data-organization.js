@@ -5,6 +5,7 @@ import {
   Bullets,
   Callout,
   Code,
+  DataTable,
   DocLink,
   ExternalLink,
   Fields,
@@ -120,6 +121,78 @@ const DataOrganization = () => (
         can create the parent folder and paper folders, and record the http,
         Globus and Git services that serve them.
       </P>
+    </Section>
+
+    <Section title="Galli group: moving your data to a Qresp server" id="group-servers">
+      <P>
+        Members of the Galli group put the data on one of the two public file
+        servers this Qresp site reads, <strong>before</strong> starting a
+        curation. Pick the server where your data already lives; there is no
+        need to copy NERSC data to Midway.
+      </P>
+      <DataTable
+        columns={["", "UChicago RCC (Midway)", "NERSC"]}
+        rows={[
+          ["Folder to copy into", <Code key="m">/cds/gagalli/DATA_COLLECTIONS/public/</Code>, <Code key="n">/global/cfs/cdirs/m542/www/qresp/</Code>],
+          ["File server to choose in the curator", "RCC (https://notebook.rcc.uchicago.edu/files)", "NERSC (https://portal.nersc.gov/cfs/m542/qresp)"],
+        ]}
+      />
+      <Bullets
+        ordered
+        items={[
+          <span key="1">
+            Organize the data you want to publish, for example figures,
+            scripts, and input/output files (see the suggested organization
+            above, or the{" "}
+            <DocLink href="/documentation/folder-standard">Folder Standard</DocLink>).
+          </span>,
+          <span key="2">
+            Upload the folder to the server: on Midway into{" "}
+            <Code>/cds/gagalli/DATA_COLLECTIONS/public/</Code>, on NERSC into{" "}
+            <Code>/global/cfs/cdirs/m542/www/qresp/</Code> (with rsync, scp
+            or Globus), one folder per research work.
+          </span>,
+          <span key="3">
+            Make the files readable by anyone, or the curator and the public
+            record cannot read them: inside the uploaded folder run{" "}
+            <Code>chmod -R a+rX .</Code> (the capital X also lets anyone open
+            the sub-folders).
+          </span>,
+          <span key="4">
+            Open the <DocLink href="/curator">Curator</DocLink>, choose the
+            matching file server and the path of your folder, and follow the{" "}
+            <DocLink href="/documentation/tutorial/curation">curation tutorial</DocLink>.
+          </span>,
+          <span key="5">
+            When the information is filled in, you can:
+            <Bullets
+              dense
+              items={[
+                <span key="a">
+                  <strong>Export</strong> (top of the curator): saves everything
+                  to a metadata JSON file that collaborators can load to
+                  re-create the record later.
+                </span>,
+                <span key="b">
+                  <strong>Save &amp; preview record</strong>: makes a private
+                  preview with its own link, which you can share with
+                  collaborators. It is not public.
+                </span>,
+                <span key="c">
+                  <strong>Publish</strong>: makes the record public straight
+                  away (your draft is saved automatically first). Press it
+                  once; to change the record later, open it and choose Edit.
+                </span>,
+              ]}
+            />
+          </span>,
+        ]}
+      />
+      <Callout kind="important">
+        If Qresp says a file or folder cannot be read, check the permissions
+        (step 3) and that the path you typed starts at the server folder in
+        the table, not at your home directory.
+      </Callout>
     </Section>
   </DocsLayout>
 );

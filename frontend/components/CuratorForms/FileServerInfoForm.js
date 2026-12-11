@@ -32,7 +32,8 @@ import AlertContext from "../../Context/Alert/alertContext";
 import SourceTreeContext from "../../Context/SourceTree/SourceTreeContext";
 import LoadingContext from "../../Context/Loading/loadingContext";
 import CuratorContext from "../../Context/Curator/curatorContext";
-import { workTypeInfo } from "../../Utils/workTypes";
+import { FILES_HOSTS, isRepoFilesPath, workTypeInfo } from "../../Utils/workTypes";
+import { pinRepoFiles, repoFilesOf, repoLinkOf, shortCommit } from "../../Utils/repoLookup";
 
 // Two distinct steps, deliberately separated:
 //   Search  — browse a file server and PICK a folder (nothing is committed)
@@ -40,6 +41,11 @@ import { workTypeInfo } from "../../Utils/workTypes";
 // Picking a folder in the file tree only fills in the selection here, so the
 // curator can see what they chose or pick again before saving. RCC import is
 // intentionally scoped to the Chart/Dataset/Script/Tool sections.
+//
+// The files can also be in a GitHub or GitLab repository ("repository"):
+// Search then pins the repository (optionally a branch, tag or commit, or a
+// folder inside it) to one commit, and the pinned .../blob/<commit> root is
+// what Save stores -- so every file links to exactly that version.
 
 const FileServerInfoForm = ({ editor }) => {
   const schema = Yup.object({
@@ -47,6 +53,7 @@ const FileServerInfoForm = ({ editor }) => {
     dataServer: Yup.string()
       .required("Required")
       .url("Please enter a valid url"),
+    ref: Yup.string(),
   });
 
   const {
@@ -64,6 +71,7 @@ const FileServerInfoForm = ({ editor }) => {
   const { showLoader, hideLoader } = useContext(LoadingContext);
   const { fileServerPath, setFileServerPath, registerDraftFlusher, charts, workType } =
     useContext(CuratorContext);
+  const savedRepo = isRepoFilesPath(fileServerPath);
 
   // The folder the curator has picked but not yet committed. Seeded from the
   // saved path so editing an existing selection never looks empty, and a
@@ -80,10 +88,13 @@ const FileServerInfoForm = ({ editor }) => {
   const { register, handleSubmit, formState: { errors }, watch, control, getValues } = useForm({
     resolver: yupResolver(schema),
     defaultValues: {
-      connectionType: (fileServerPath || "").includes("zenodo")
+      connectionType: savedRepo
+        ? "repository"
+        : (fileServerPath || "").includes("zenodo")
         ? "zenodo"
         : "http",
-      dataServer: savedRoot || "",
+      dataServer: savedRepo ? repoLinkOf(fileServerPath) || fileServerPath : savedRoot || "",
+      ref: "",
     },
   });
 
@@ -92,7 +103,25 @@ const FileServerInfoForm = ({ editor }) => {
   // curator can review the path, analyze it, or search again.
   const selectFolder = (server) => setSelectedFolder(server);
 
+  const [repoError, setRepoError] = useState("");
+
+  // A repository is pinned, not browsed: the pinned root is the selection.
+  const pinRepository = (values) => {
+    setRepoError("");
+    showLoader();
+    pinRepoFiles({ url: values.dataServer, ref: values.ref, workType })
+      .then((data) => {
+        if (data.root) setSelectedFolder(data.root);
+      })
+      .catch((err) => setRepoError(err.message))
+      .finally(() => hideLoader());
+  };
+
   const onSubmit = (values) => {
+    if (values.connectionType === "repository") {
+      pinRepository(values);
+      return;
+    }
     setSaveMethod(selectFolder);
     // A paper has ONE file server folder. The selector is shared, and the
     // chart/dataset/script/tool pickers leave it in multi-select mode, so
@@ -165,7 +194,13 @@ const FileServerInfoForm = ({ editor }) => {
       label: "Zenodo",
       value: "zenodo",
     },
+    {
+      label: FILES_HOSTS.repository.label,
+      value: "repository",
+    },
   ];
+  const repoMode = watchConnectionType === "repository";
+  const pinned = repoFilesOf(selectedFolder);
 
   useEffect(() => {
     if (!registerDraftFlusher) return undefined;
@@ -196,7 +231,29 @@ const FileServerInfoForm = ({ editor }) => {
             />
           </Grid>
           <Grid>
-            {watchConnectionType == "http" ? (
+            {repoMode ? (
+              <Box>
+                <TextInputField
+                  id="dataServer"
+                  placeholder="https://github.com/org/repo"
+                  name="dataServer"
+                  helperText="The repository, or a folder in it, e.g. https://github.com/org/repo/tree/main/paper"
+                  label="Repository link"
+                  required={true}
+                  error={errors.dataServer}
+                  register={register}
+                />
+                <TextInputField
+                  id="repoRef"
+                  placeholder="main, v1.0 or a commit"
+                  name="ref"
+                  helperText="Optional. Without it, the latest commit of the default branch is used."
+                  label="Branch, tag or commit"
+                  error={errors.ref}
+                  register={register}
+                />
+              </Box>
+            ) : watchConnectionType == "http" ? (
               <SelectInputField
                 id="dataServer"
                 placeholder="Select a server from a list  or enter one"
@@ -222,10 +279,16 @@ const FileServerInfoForm = ({ editor }) => {
             )}
           </Grid>
           <Grid>
-            <SubmitAndReset submitText="Search" />
+            <SubmitAndReset submitText={repoMode ? "Pin" : "Search"} />
           </Grid>
         </Grid>
       </form>
+
+      {repoError && (
+        <Alert severity="warning" sx={{ mt: 1.5 }} data-testid="repo-pin-error">
+          {repoError}
+        </Alert>
+      )}
 
       {/* Compact read-only preview. The exact URL stays selectable and
           copyable, but it is confined to its own scrollable strip instead of
@@ -260,6 +323,18 @@ const FileServerInfoForm = ({ editor }) => {
             {selectedFolder || "None yet"}
           </Typography>
         </Box>
+        {pinned && (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            display="block"
+            sx={{ mt: 0.5 }}
+            data-testid="selected-repo"
+          >
+            {`${pinned.hostLabel} repository ${pinned.path}${pinned.folder ? `, folder ${pinned.folder}` : ""}, ` +
+              `pinned to commit ${shortCommit(pinned.commit)}. Every file links to this commit.`}
+          </Typography>
+        )}
       </Box>
 
       {/* Saving is the only action that commits the selected root. Artifact
@@ -285,7 +360,12 @@ const FileServerInfoForm = ({ editor }) => {
         display="block"
         sx={{ mt: 1 }}
       >
-        {selectedFolder
+        {repoMode
+          ? selectedFolder && pinned
+            ? "Save this repository, then use the import button in the Chart, " +
+              "Dataset, Script or Tool section you want to work on."
+            : "Pin the repository above, then save it."
+          : selectedFolder
           ? "Save this folder, then use the RCC import button in the Chart, " +
             "Dataset, Script or Tool section you want to work on."
           : "Search above, then pick and save one folder."}

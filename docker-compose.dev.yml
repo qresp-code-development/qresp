@@ -41,7 +41,7 @@ services:
       # Same as staging-full: RCC's TLS certificate expired 2024-08-14 and its
       # server omits the intermediate, so folder analysis cannot verify it.
       # This exempts ONLY that host; every other host still verifies.
-      - QRESP_FILESERVER_ROOTS=https://notebook.rcc.uchicago.edu/files
+      - QRESP_FILESERVER_ROOTS=https://notebook.rcc.uchicago.edu/files,https://portal.nersc.gov/cfs/m542/qresp
       - QRESP_FILESERVER_INSECURE_TLS_HOSTS=notebook.rcc.uchicago.edu
       # No mail server in dev: Publish shows the verification link on screen
       # instead of emailing it (same as docker-compose.staging-full.yml).

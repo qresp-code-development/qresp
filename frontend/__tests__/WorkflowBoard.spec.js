@@ -541,6 +541,14 @@ describe("what a node is called", () => {
     expect(screen.getByTestId("workflow-node-t0")).toHaveTextContent("numpy");
   });
 
+  it("names a script nobody has described by its file", () => {
+    renderBoard({
+      scripts: [{ id: "s0", readme: "", files: ["/project/run/plot_dos.py"] }],
+    });
+    expect(screen.getByTestId("workflow-node-s0")).toHaveTextContent("plot_dos.py");
+    expect(screen.getByTestId("workflow-node-s0")).not.toHaveTextContent(/untitled/i);
+  });
+
   it("never renders an empty chip for a brand-new draft", () => {
     // A node just created has no title yet. It says what it is and which one
     // it is, rather than showing nothing.

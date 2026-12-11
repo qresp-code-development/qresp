@@ -317,6 +317,55 @@ class TestQuotaRefund(AiTestBase):
         self.assertEqual(1, AssistUsage.objects(email="curator@example.com").first().count)
 
 
+class TestAdminsHaveNoDailyLimit(AiTestBase):
+    """Admins (and QRESP_AI_UNLIMITED_EMAILS) are counted but never refused."""
+
+    ANSWER = json.dumps({"figures": [{"id": "c0", "keywords": ["spin defects"]}]})
+
+    def at_limit(self, email):
+        from datetime import datetime
+        from project.models import AssistUsage
+        AssistUsage.objects(email=email, day=datetime.utcnow().strftime("%Y-%m-%d")).update_one(
+            set__count=10000, upsert=True)
+
+    def ask(self):
+        with mock.patch("project.assist.call_gemini", return_value=(self.ANSWER, None)):
+            return self.post("/api/curation/suggest-figure-keywords",
+                             {"consent": True, "figures": FIGURES})
+
+    def test_an_ordinary_user_at_the_limit_is_refused(self):
+        self.login()
+        self.at_limit("curator@example.com")
+        self.assertEqual(429, self.ask().status_code)
+
+    def test_an_allowlisted_admin_is_not_refused_and_is_still_counted(self):
+        from project.models import AssistUsage
+        with mock.patch("project.auth._admin_emails", return_value={"boss@example.com"}):
+            self.login("boss@example.com")
+            self.at_limit("boss@example.com")
+            self.assertEqual(200, self.ask().status_code)
+        self.assertEqual(10001, AssistUsage.objects(email="boss@example.com").first().count)
+
+    def test_an_admin_session_is_not_refused(self):
+        self.client.post("/api/auth/dev-login", json={"email": "root@example.com", "is_admin": True})
+        self.csrf = self.client.get("/api/auth/me").json()["csrf_token"]
+        self.at_limit("root@example.com")
+        self.assertEqual(200, self.ask().status_code)
+
+    def test_the_unlimited_list_covers_non_admins(self):
+        with mock.patch.dict(os.environ, {"QRESP_AI_UNLIMITED_EMAILS": "PI@Example.com, x@y.z"}):
+            self.login("pi@example.com")
+            self.at_limit("pi@example.com")
+            self.assertEqual(200, self.ask().status_code)
+
+    def test_quota_exempt_outside_a_request(self):
+        from project import assist
+        with mock.patch("project.auth._admin_emails", return_value={"boss@example.com"}):
+            self.assertTrue(assist.quota_exempt("Boss@Example.com"))
+            self.assertFalse(assist.quota_exempt("someone@example.com"))
+            self.assertFalse(assist.quota_exempt(""))
+
+
 class TestModelFallback(unittest.TestCase):
     def setUp(self):
         from project import assist

@@ -16,11 +16,11 @@ const ctx = (servers) => ({
 describe("search getServerSideProps", () => {
   it("passes the servers from the query param as props", () => {
     const { props } = getServerSideProps(
-      ctx(["https://paperstack.uchicago.edu", "https://qresp.hybrid3.duke.edu"])
+      ctx(["https://paperstack.uchicago.edu", "https://qresp.partner.example.org"])
     );
     expect(props.selectedservers).toEqual([
       "https://paperstack.uchicago.edu",
-      "https://qresp.hybrid3.duke.edu",
+      "https://qresp.partner.example.org",
     ]);
   });
 

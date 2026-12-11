@@ -75,6 +75,20 @@ class TestRepresentativeImage(unittest.TestCase):
                                      ["preview.png", "extra.png"])
         self.assertEqual(chosen, "charts/fig1/preview.png")
 
+    def test_the_figure_pdf_wins_over_its_preview_copy(self):
+        # A curator keeps the PDF that went in the manuscript and a
+        # preview.png rendering of it. The PDF is the figure: its name is
+        # what the LaTeX source uses, so captions and numbers can match.
+        chosen, options = self.pick("charts/In2O3_convergence",
+                                    ["preview.png", "ecut_convergence.pdf"])
+        self.assertEqual(chosen, "charts/In2O3_convergence/ecut_convergence.pdf")
+        self.assertEqual(len(options), 2)
+
+    def test_preview_wins_when_the_pdf_is_ambiguous(self):
+        chosen, _options = self.pick("charts/fig1",
+                                     ["preview.png", "a.pdf", "b.pdf"])
+        self.assertEqual(chosen, "charts/fig1/preview.png")
+
     def test_decorative_images_are_never_the_figure(self):
         chosen, options = self.pick(
             "figures_tables/figure_S3",

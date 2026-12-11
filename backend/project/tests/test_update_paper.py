@@ -154,10 +154,10 @@ class TestUpdatePaper(PermissionTestBase):
     def test_institution_can_be_set_and_cleared_through_an_edit(self):
         self.login(OWNER)
         response = self.update(
-            self.owned_id, {"institution": "Duke University"})
+            self.owned_id, {"institution": "Argonne National Laboratory"})
         self.assertEqual(200, response.status_code, response.text)
         self.assertEqual(
-            "Duke University", Paper.objects.get(id=self.owned_id).institution)
+            "Argonne National Laboratory", Paper.objects.get(id=self.owned_id).institution)
 
         response = self.update(self.owned_id, {"institution": ""})
         self.assertEqual(200, response.status_code, response.text)

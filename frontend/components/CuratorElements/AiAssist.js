@@ -19,9 +19,11 @@ import {
 import { InfoOutlined } from "@mui/icons-material";
 
 import { labelFor } from "../../Utils/artifactFields";
+import { AI_NOTICE_SHORT, AI_PRIVACY, AI_WHERE } from "../../Utils/aiProvider";
 
 export const AI_SENDS =
-  "The paper's title, abstract and figure captions, the list of files in the project folder, its READMEs and the start of each script are sent to Google Gemini. Nothing is stored.";
+  "The paper's title, abstract and figure captions, the list of files in the project folder, its READMEs and the start of each script are sent to Claude. " +
+  AI_WHERE + " " + AI_PRIVACY;
 
 // What each AI button does, in one place, so the popover and the
 // documentation cannot drift apart.
@@ -98,7 +100,7 @@ export const AiInfoButton = ({ help }) => {
         </Typography>
         <Typography variant="body2" color="text.secondary">{help.result}</Typography>
         <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
-          Sent to Google Gemini; nothing is stored. Uses one of your daily AI requests.
+          {AI_NOTICE_SHORT} Uses one of your daily AI requests.
         </Typography>
       </Popover>
     </>

@@ -15,8 +15,8 @@ const RELEASES = [
   {
     name: "Qresp",
     page: "/documentation/installation/qresp",
-    version: "v3.0.0",
-    archive: "https://github.com/qresp-code-development/qresp/archive/v3.0.0.tar.gz",
+    version: "v3.1.0",
+    archive: "https://github.com/qresp-code-development/qresp/archive/v3.1.0.tar.gz",
     label: "qresp:latest",
   },
   {

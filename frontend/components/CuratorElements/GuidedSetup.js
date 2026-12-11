@@ -51,12 +51,30 @@ import ServerContext from "../../Context/Servers/serverContext";
 import SourceTreeContext from "../../Context/SourceTree/SourceTreeContext";
 import { getList } from "../../Utils/Scraper";
 import { arxivIdOf, doiUtil } from "../../Utils/doi";
-import { CODE_HOSTS, CODE_HOST_KEYS, isRepoFilesPath, needsFolder, workTypeInfo, workTypeOf } from "../../Utils/workTypes";
-import { lookupRepo, referenceFromRepo } from "../../Utils/repoLookup";
+import {
+  CODE_HOSTS,
+  CODE_HOST_KEYS,
+  FILES_HOSTS,
+  FILES_HOST_KEYS,
+  filesHostOf,
+  isRepoFilesPath,
+  needsFolder,
+  workTypeInfo,
+  workTypeOf,
+} from "../../Utils/workTypes";
+import {
+  analyzeRepoFiles,
+  lookupRepo,
+  referenceFromRepo,
+  repoFilesOf,
+  repoLinkOf,
+  shortCommit,
+} from "../../Utils/repoLookup";
 import { buildImageUrl, isPdfFile } from "../../Utils/fileServerUrl";
 import { initialsOf } from "../Profile/ProfileLinks";
 import { labelFor, toRecord } from "../../Utils/artifactFields";
 import { acceptGuidedChanges } from "../../Utils/savedSection";
+import { AI_PRIVACY, AI_PROVIDER, AI_RESTRICTIONS, AI_WHERE, modelLabel } from "../../Utils/aiProvider";
 import {
   AI_HELP,
   AiConsentDialog,
@@ -88,7 +106,7 @@ export const scrollToSection = (id) => {
 const ModelNote = ({ models }) =>
   models && models.length ? (
     <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.75 }}>
-      {`Suggested by ${models.join(", ")}`}
+      {`Suggested by ${models.map(modelLabel).join(", ")}`}
     </Typography>
   ) : null;
 
@@ -342,8 +360,8 @@ const RepoNotes = ({ analysis }) => {
     <Box data-testid="guided-repo-notes">
       {repo.commit && (
         <Typography variant="caption" color="text.secondary" component="div">
-          {`Read ${repo.path || "the repository"} at commit ${String(repo.commit).slice(0, 7)}` +
-            `${repo.branch ? ` (${repo.branch})` : ""}. Every file will link to this commit, so the record keeps pointing at this exact code.`}
+          {`Read ${repo.path || "the repository"}${repo.folder ? `/${repo.folder}` : ""} at commit ${String(repo.commit).slice(0, 7)}` +
+            `${repo.branch ? ` (${repo.branch})` : ""}. Every file will link to this commit, so the record keeps pointing at this exact version.`}
         </Typography>
       )}
       {notes.map((note) => (
@@ -389,8 +407,25 @@ const GuidedSetup = () => {
   const rccFolder = fileServerPath && !isRepoFilesPath(fileServerPath) ? fileServerPath : "";
   const folderSteps = folderNeeded || Boolean(rccFolder);
   const repoMode = isCode && !folderSteps;
-  // What the import step reads: the repository link, or the folder.
+  // Any other record can keep its files in a GitHub/GitLab repository
+  // instead of a file server folder (FILES_HOSTS): step 3 pins it to a
+  // commit, and the pinned .../blob/<commit> root is its file server path.
+  const repoFiles = !isCode && isRepoFilesPath(fileServerPath);
+  const [filesOn, setFilesOn] = useState(filesHostOf(fileServerPath));
+  const filesOnRef = useRef(filesOn);
+  filesOnRef.current = filesOn;
+  useEffect(() => {
+    if (isRepoFilesPath(fileServerPath)) setFilesOn("repository");
+  }, [fileServerPath]);
+  // Start Fresh asks again.
+  useEffect(() => {
+    setFilesOn(filesHostOf(fileServerPath));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetVersion]);
+  // What the import step reads: the repository link, or the folder (which
+  // may be a pinned repository).
   const scanKey = repoMode ? String(referenceInfo.url || "").trim() : fileServerPath;
+  const readsRepo = repoMode || repoFiles;
   const { setAlert } = useContext(AlertContext) || {};
   const { loading: authLoading, authenticated, user } = useContext(AuthContext);
 
@@ -531,7 +566,9 @@ const GuidedSetup = () => {
       .then((res) => {
         const data = res.data || {};
         setLocateResult(data);
-        if (data.found && data.path && !collectDraftState().fileServerPath) {
+        // Not when the curator said the files are in a repository.
+        if (data.found && data.path && !collectDraftState().fileServerPath &&
+            filesOnRef.current !== "repository") {
           apply({ fileServerPath: data.path });
         }
       })
@@ -540,9 +577,11 @@ const GuidedSetup = () => {
   };
 
   useEffect(() => {
-    if (!fileServerPath && folderNeeded && referenceInfo.doi && authenticated) locate(referenceInfo.doi);
+    if (!fileServerPath && folderNeeded && filesOn !== "repository" && referenceInfo.doi && authenticated) {
+      locate(referenceInfo.doi);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [referenceInfo.doi, authenticated, fileServerPath, folderNeeded]);
+  }, [referenceInfo.doi, authenticated, fileServerPath, folderNeeded, filesOn]);
 
   // Choosing the folder here: paste/type an address, or browse the file
   // server with the same picker the full form uses.
@@ -651,7 +690,7 @@ const GuidedSetup = () => {
     const response = err && err.response;
     const message = (response && response.data && response.data.error) || "";
     if (response && response.status === 503 && /not configured/i.test(message)) {
-      return "AI suggestions are not set up on this server. An administrator can turn them on with QRESP_GEMINI_ENABLED and QRESP_GEMINI_API_KEY.";
+      return "AI suggestions are not set up on this server. An administrator can turn them on with QRESP_AI_PROVIDER=bedrock and QRESP_AI_ENABLED=1 (plus AWS credentials).";
     }
     if (response && response.status === 404) {
       return "This Qresp server does not have AI suggestions yet. If it was just updated, the backend needs a restart.";
@@ -757,6 +796,8 @@ const GuidedSetup = () => {
     setAdded(null);
     (repoMode
       ? axios.post("/api/curation/analyze-repo", { url: key })
+      : repoFiles
+      ? axios.post("/api/curation/analyze-repo", { url: key, work_type: workTypeOf(workType) })
       : axios.post("/api/curation/analyze-folder", { path: key }))
       .then((res) => {
         setAnalysis(res.data || {});
@@ -767,7 +808,7 @@ const GuidedSetup = () => {
       .catch((err) =>
         setScanError(
           (err && err.response && err.response.data && err.response.data.error) ||
-            (repoMode ? "The repository could not be read." : "The folder could not be read.")
+            (readsRepo ? "The repository could not be read." : "The folder could not be read.")
         )
       )
       .finally(() => setScanning(false));
@@ -823,7 +864,7 @@ const GuidedSetup = () => {
   const addAll = () => {
     // Repository paths are relative to the commit that was read; storing that
     // as the record's file path root makes every file link to it.
-    const filesBase = repoMode && analysis && analysis.repo && analysis.repo.files_base;
+    const filesBase = readsRepo && analysis && analysis.repo && analysis.repo.files_base;
     if (filesBase && filesBase !== fileServerPath && ctx.setFileServerPath) {
       ctx.setFileServerPath(filesBase);
     }
@@ -833,6 +874,58 @@ const GuidedSetup = () => {
     );
     setAdded({ counts, links: chosenLinks.length });
     setReviewOpen(false);
+  };
+
+  // 3b. Files in a GitHub/GitLab repository ---------------------------------------
+  // Reading it pins it to one commit, makes the pinned root the record's
+  // file server path and fills the import step in one go.
+  const [repoFilesLink, setRepoFilesLink] = useState("");
+  const [repoFilesRef, setRepoFilesRef] = useState("");
+  const [repoFilesError, setRepoFilesError] = useState("");
+  const [editingRepoFiles, setEditingRepoFiles] = useState(false);
+  const [pendingRepoFiles, setPendingRepoFiles] = useState(false);
+  const pinnedRepo = repoFiles ? repoFilesOf(fileServerPath) : null;
+
+  const startEditingRepoFiles = () => {
+    setRepoFilesLink(repoLinkOf(fileServerPath) || "");
+    setRepoFilesRef("");
+    setRepoFilesError("");
+    setPendingRepoFiles(false);
+    setEditingRepoFiles(true);
+  };
+
+  const readRepoFiles = ({ force = false } = {}) => {
+    const link = repoFilesLink.trim();
+    if (!link) return;
+    const current = collectDraftState();
+    // Same warning as moving the folder: every path is relative to the root.
+    if (!force && (current.charts || []).length && current.fileServerPath) {
+      setPendingRepoFiles(true);
+      return;
+    }
+    setPendingRepoFiles(false);
+    setRepoFilesError("");
+    setScanError("");
+    setAdded(null);
+    setScanning(true);
+    analyzeRepoFiles({ url: link, ref: repoFilesRef, workType: workTypeOf(workType) })
+      .then((data) => {
+        const root = data.root || (data.repo && data.repo.files_base) || "";
+        if (!root) throw new Error("no root");
+        setAnalysis(data);
+        setScannedPath(root);
+        setExcluded(unselectedKeys(data));
+        if (cacheRccAnalysis) cacheRccAnalysis(root, data);
+        if (root !== current.fileServerPath) apply({ fileServerPath: root });
+        setEditingRepoFiles(false);
+      })
+      .catch((err) =>
+        setRepoFilesError(
+          (err && err.response && err.response.data && err.response.data.error) ||
+            "The repository could not be read. Check the link and try again."
+        )
+      )
+      .finally(() => setScanning(false));
   };
 
   // AI backup for the scan: look for the kinds of item neither the record
@@ -850,7 +943,8 @@ const GuidedSetup = () => {
   const scanned = Boolean(analysis) || artifactCount > 0 || Boolean(scanError);
   // While scan results wait to be added, only kinds the scan did not find
   // are asked for, so the AI never proposes the same files twice.
-  const canFind = !repoMode && Boolean(fileServerPath) && authenticated && scanned && !scanning &&
+  // (The AI reads folders on the file servers only, not repositories.)
+  const canFind = !readsRepo && Boolean(fileServerPath) && authenticated && scanned && !scanning &&
     (missingKinds.length > 0 || !(pendingScan && chosen.length));
   const findKinds = missingKinds.length ? missingKinds : [...FIND_KINDS, "tools"];
   const findLabel = missingKinds.length
@@ -1631,6 +1725,35 @@ const GuidedSetup = () => {
           <Step completed={steps.folder} expanded>
             {stepLabel("folder", "Project folder", "Where the figures, data and scripts are stored")}
             <StepContent>
+              {!isCode && (
+                <Box sx={{ mb: 1.5 }} data-testid="guided-files-host">
+                  <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.75 }}>
+                    Where are the files?
+                  </Typography>
+                  <ToggleButtonGroup
+                    exclusive
+                    size="small"
+                    color="primary"
+                    value={filesOn}
+                    onChange={(_event, value) => value && setFilesOn(value)}
+                    aria-label="Where the files are"
+                    sx={{ flexWrap: "wrap" }}
+                  >
+                    {FILES_HOST_KEYS.map((key) => (
+                      <ToggleButton
+                        key={key}
+                        value={key}
+                        data-testid={`files-host-${key}`}
+                        sx={{ textTransform: "none", px: 1.5 }}
+                      >
+                        {FILES_HOSTS[key].label}
+                      </ToggleButton>
+                    ))}
+                  </ToggleButtonGroup>
+                </Box>
+              )}
+              {isCode || filesOn !== "repository" ? (
+              <>
               {fileServerPath && !editingFolder ? (
                 <Summary>
                   <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
@@ -1771,6 +1894,117 @@ const GuidedSetup = () => {
                   </Typography>
                 </Box>
               )}
+              </>
+              ) : repoFiles && !editingRepoFiles ? (
+                <Summary>
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }} data-testid="guided-files-repo-summary">
+                    <FolderOpen sx={{ color: "#800000" }} fontSize="small" />
+                    <Typography
+                      component="a"
+                      href={pinnedRepo ? pinnedRepo.treeUrl : fileServerPath}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      variant="body2"
+                      sx={{ color: "#800000", overflowWrap: "anywhere", flex: 1 }}
+                    >
+                      {pinnedRepo
+                        ? `${pinnedRepo.hostLabel}: ${pinnedRepo.path}${pinnedRepo.folder ? `/${pinnedRepo.folder}` : ""}`
+                        : fileServerPath}
+                    </Typography>
+                    {pinnedRepo && (
+                      <Chip size="small" variant="outlined" label={`commit ${shortCommit(pinnedRepo.commit)}`} />
+                    )}
+                    <Button size="small" onClick={startEditingRepoFiles} sx={{ textTransform: "none" }}>
+                      Change
+                    </Button>
+                  </Box>
+                  <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+                    Every figure, dataset and script links to this commit, so the record keeps
+                    pointing at this exact version of the files.
+                  </Typography>
+                </Summary>
+              ) : (
+                <Box data-testid="guided-files-repo">
+                  <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start", flexWrap: "wrap" }}>
+                    <TextField
+                      size="small"
+                      label="GitHub or GitLab repository link"
+                      placeholder="https://github.com/org/repo"
+                      value={repoFilesLink}
+                      onChange={(e) => {
+                        setRepoFilesLink(e.target.value);
+                        setRepoFilesError("");
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          readRepoFiles();
+                        }
+                      }}
+                      sx={{ flex: "2 1 260px" }}
+                      disabled={scanning}
+                      slotProps={{ htmlInput: { "data-testid": "guided-files-repo-input" } }}
+                    />
+                    <TextField
+                      size="small"
+                      label="Branch, tag or commit"
+                      placeholder="Optional, e.g. v1.0"
+                      value={repoFilesRef}
+                      onChange={(e) => setRepoFilesRef(e.target.value)}
+                      sx={{ flex: "1 1 150px" }}
+                      disabled={scanning}
+                      slotProps={{ htmlInput: { "data-testid": "guided-files-repo-ref" } }}
+                    />
+                    <Button
+                      variant="contained"
+                      disableElevation
+                      onClick={() => readRepoFiles()}
+                      disabled={scanning || !authenticated || !repoFilesLink.trim()}
+                      startIcon={scanning ? <CircularProgress size={16} color="inherit" /> : <Search />}
+                      sx={{ textTransform: "none", minHeight: 40 }}
+                      data-testid="guided-files-repo-read"
+                    >
+                      Read the repository
+                    </Button>
+                    {editingRepoFiles && (
+                      <Button
+                        onClick={() => {
+                          setEditingRepoFiles(false);
+                          setPendingRepoFiles(false);
+                          setRepoFilesError("");
+                        }}
+                        sx={{ textTransform: "none", minHeight: 40 }}
+                      >
+                        Cancel
+                      </Button>
+                    )}
+                  </Box>
+                  {repoFilesError && <Alert severity="warning" sx={{ mt: 1 }}>{repoFilesError}</Alert>}
+                  {pendingRepoFiles && (
+                    <Alert
+                      severity="warning"
+                      sx={{ mt: 1 }}
+                      action={
+                        <Box sx={{ display: "flex", gap: 0.5 }}>
+                          <Button size="small" onClick={() => setPendingRepoFiles(false)}>
+                            Keep current
+                          </Button>
+                          <Button size="small" color="warning" onClick={() => readRepoFiles({ force: true })}>
+                            Change anyway
+                          </Button>
+                        </Box>
+                      }
+                    >
+                      {`This record already has ${plural(charts.length, "figure", "figures")}. Their paths are relative to the current folder, so changing it can break their images.`}
+                    </Alert>
+                  )}
+                  <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.75 }}>
+                    {authenticated
+                      ? "Qresp pins the repository to one commit (the latest on the default branch unless you name a branch, tag or commit) and links every figure, dataset and script to it. Files in a folder of a larger repository? Link to that folder, e.g. https://github.com/org/repo/tree/main/paper."
+                      : "Sign in to read a repository."}
+                  </Typography>
+                </Box>
+              )}
             </StepContent>
           </Step>
           )}
@@ -1780,18 +2014,20 @@ const GuidedSetup = () => {
           <Step completed={steps.import} expanded>
             {repoMode
               ? stepLabel("import", "Scripts, data & tools", "Read from the repository")
-              : stepLabel("import", "Figures, data & scripts", "Read from the project folder")}
+              : stepLabel("import", "Figures, data & scripts", repoFiles ? "Read from the repository" : "Read from the project folder")}
             <StepContent>
               {!scanKey ? (
                 <Typography variant="body2" color="text.secondary">
                   {repoMode
                     ? "Available once the repository link is set in step 2."
+                    : filesOn === "repository" && !isCode
+                    ? "Available once the repository is read in step 3."
                     : "Available once the project folder is set."}
                 </Typography>
               ) : scanning ? (
                 <Box>
                   <Typography variant="body2" color="text.secondary" gutterBottom>
-                    {repoMode
+                    {readsRepo
                       ? "Reading the repository… large repositories can take a minute."
                       : "Reading the project folder… large folders can take a minute."}
                   </Typography>
@@ -1820,9 +2056,9 @@ const GuidedSetup = () => {
                 plan.items.length === 0 ? (
                   <Box>
                     <Typography variant="body2" color="text.secondary">
-                      {`Nothing importable was found in this ${repoMode ? "repository" : "folder"}.`}{" "}
+                      {`Nothing importable was found in this ${readsRepo ? "repository" : "folder"}.`}{" "}
                       <SectionLink target="curate-figures">Add items by hand</SectionLink>
-                      {repoMode ? "." : ", or let the AI look for them below."}
+                      {readsRepo ? "." : ", or let the AI look for them below."}
                     </Typography>
                     <SkipToAi step="import" />
                   </Box>
@@ -1844,7 +2080,7 @@ const GuidedSetup = () => {
                           plan.items.length - chosen.length - plan.items.filter((item) => item.duplicate).length,
                           "more item was",
                           "more items were"
-                        )} found but not selected${repoMode ? " (images no script writes, scripts that write no figure)" : ""}. Review the list to add them.`}
+                        )} found but not selected${repoMode || (repoFiles && analysis.layout === "figures") ? " (images no script writes, scripts that write no figure)" : ""}. Review the list to add them.`}
                       </Typography>
                     )}
                     {plan.items.some((item) => item.duplicate) && (
@@ -1938,6 +2174,14 @@ const GuidedSetup = () => {
                     <Divider sx={{ my: 1.5 }} />
                     {repoMode ? (
                       <RepoNotes analysis={analysis} />
+                    ) : repoFiles ? (
+                      <>
+                        <RepoNotes analysis={analysis} />
+                        <Typography variant="caption" color="text.secondary" component="div">
+                          Need finer control over what becomes a figure?{" "}
+                          <SectionLink target="curate-figures">Use the detailed import</SectionLink>
+                        </Typography>
+                      </>
                     ) : (
                       <>
                         <Typography variant="caption" color="text.secondary" component="div">
@@ -1965,12 +2209,12 @@ const GuidedSetup = () => {
                       .join(", ")}.`}
                   </Typography>
                   <Button size="small" onClick={scan} sx={{ textTransform: "none" }}>
-                    {repoMode ? "Read the repository for more" : "Scan the folder for more"}
+                    {readsRepo ? "Read the repository for more" : "Scan the folder for more"}
                   </Button>
                 </Box>
               ) : (
                 <Button variant="outlined" onClick={scan} sx={{ textTransform: "none" }}>
-                  {repoMode ? "Read the repository" : "Scan the project folder"}
+                  {readsRepo ? "Read the repository" : "Scan the project folder"}
                 </Button>
               )}
 
@@ -2188,6 +2432,8 @@ const GuidedSetup = () => {
                                       <Typography component="span" variant="caption" color="text.secondary">
                                         {match.how === "file"
                                           ? "  · matched by file name"
+                                          : match.how === "folder"
+                                          ? "  · matched by folder name"
                                           : match.how === "ai"
                                           ? "  · matched by AI"
                                           : "  · matched by number"}
@@ -2302,11 +2548,16 @@ const GuidedSetup = () => {
                   <FormControlLabel
                     control={<Checkbox size="small" checked={aiConsent} onChange={(e) => setAiConsent(e.target.checked)} />}
                     label={
-                      <Typography variant="body2">
-                        Send the paper's title, abstract and figure captions, the list
-                        of files in the project folder, its READMEs and the start of
-                        each script, to Google Gemini. Nothing is stored.
-                      </Typography>
+                      <Box>
+                        <Typography variant="body2">
+                          Send the paper's title, abstract and figure captions, the list
+                          of files in the project folder, its READMEs and the start of
+                          each script, to {AI_PROVIDER}. {AI_RESTRICTIONS}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+                          {AI_WHERE} {AI_PRIVACY}
+                        </Typography>
+                      </Box>
                     }
                     sx={{ alignItems: "flex-start", mb: 1, "& .MuiCheckbox-root": { pt: 0.25 } }}
                   />
@@ -2327,7 +2578,7 @@ const GuidedSetup = () => {
                       <Button
                         variant="outlined"
                         onClick={suggestDescriptions}
-                        disabled={!aiConsent || Boolean(aiBusy) || !fileServerPath || !(scripts.length || datasets.length || uncaptioned)}
+                        disabled={!aiConsent || Boolean(aiBusy) || !fileServerPath || repoFiles || !(scripts.length || datasets.length || uncaptioned)}
                         startIcon={aiBusy === "descriptions" ? <CircularProgress size={16} /> : <Psychology />}
                         sx={{ textTransform: "none" }}
                       >
@@ -2338,7 +2589,7 @@ const GuidedSetup = () => {
                       <Button
                         variant="outlined"
                         onClick={suggestLinks}
-                        disabled={!aiConsent || Boolean(aiBusy) || !charts.length || !(scripts.length || datasets.length)}
+                        disabled={!aiConsent || Boolean(aiBusy) || repoFiles || !charts.length || !(scripts.length || datasets.length)}
                         startIcon={aiBusy === "links" ? <CircularProgress size={16} /> : <Psychology />}
                         sx={{ textTransform: "none" }}
                       >
@@ -2349,7 +2600,7 @@ const GuidedSetup = () => {
                       <Button
                         variant="outlined"
                         onClick={curateFolder}
-                        disabled={!aiConsent || Boolean(aiBusy) || !fileServerPath}
+                        disabled={!aiConsent || Boolean(aiBusy) || !fileServerPath || repoFiles}
                         startIcon={aiBusy === "curate" ? <CircularProgress size={16} /> : <AutoAwesome />}
                         sx={{ textTransform: "none" }}
                       >
@@ -2357,6 +2608,13 @@ const GuidedSetup = () => {
                       </Button>
                     </AiAction>
                   </Box>
+                  {repoFiles && (
+                    <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.75 }} data-testid="ai-repo-note">
+                      The AI reads files from RCC and NERSC folders only, so for files in a
+                      repository it can suggest keywords from the captions but not descriptions,
+                      links or a whole-folder curation.
+                    </Typography>
+                  )}
                   {uncaptioned > 0 && (
                     <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.75 }}>
                       {`${plural(uncaptioned, "figure has", "figures have")} no caption. Suggest descriptions can draft one for ${uncaptioned === 1 ? "it" : "each"}; keywords are suggested from captions, so do that first.`}

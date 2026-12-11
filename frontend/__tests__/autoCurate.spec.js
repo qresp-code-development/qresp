@@ -136,6 +136,25 @@ describe("IMPORT_BUNDLE", () => {
     expect(next.workflow.edges).toEqual([{ from: "d0", to: "c0", type: "consumes" }]);
   });
 
+  // Accepting a guided setup crashed the curator: the edges named the new
+  // records before workflow.nodes listed them (WorkflowInfoForm's loop check
+  // read graph[edge.from].push of undefined). Nodes move in the same step.
+  it("lists the new records as workflow nodes in the same change", () => {
+    const plan = buildImportPlan(analysis, { state: emptyState() });
+    const next = reducer(emptyState(), {
+      type: IMPORT_BUNDLE,
+      payload: {
+        records: plan.items.map(({ key, list, value }) => ({ key, list, value })),
+        links: plan.links,
+      },
+    });
+    expect(next.workflow.nodes).toEqual(["c0", "c1", "s0", "d0"]);
+    next.workflow.edges.forEach(({ from, to }) => {
+      expect(next.workflow.nodes).toContain(from);
+      expect(next.workflow.nodes).toContain(to);
+    });
+  });
+
   it("skips a link the graph rules refuse but keeps the records", () => {
     const next = reducer(emptyState(), {
       type: IMPORT_BUNDLE,

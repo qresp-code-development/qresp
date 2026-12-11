@@ -247,6 +247,27 @@ def _has_cycle(edges):
     return False
 
 
+def _validate_positions(positions):
+    """Where the curator left each box: {id: {"x": n, "y": n}}, or nothing.
+
+    Presentation only, so ids are not checked against the artifacts (a stale
+    one is harmless and simply unused); the SHAPE is, so the record page
+    never has to draw a box at a position that is not a number.
+    """
+    if positions is None:
+        return
+    if not isinstance(positions, dict):
+        raise WorkflowError("Workflow box positions must be an object.")
+    for node, pos in positions.items():
+        if not isinstance(pos, dict) or any(
+                isinstance(pos.get(axis), bool)
+                or not isinstance(pos.get(axis), (int, float))
+                for axis in ("x", "y")):
+            raise WorkflowError(
+                "The position of workflow box %s must have numeric x and y."
+                % node)
+
+
 def validate_workflow(paper):
     """Raise WorkflowError if `paper`'s workflow cannot be stored.
 
@@ -259,6 +280,7 @@ def validate_workflow(paper):
         return
     if not isinstance(workflow, dict):
         raise WorkflowError("Workflow must be an object.")
+    _validate_positions(workflow.get("positions"))
 
     raw_edges = workflow.get("edges") or []
     if not isinstance(raw_edges, (list, tuple)):

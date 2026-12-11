@@ -160,6 +160,39 @@ class TestPaperDAO(unittest.TestCase):
         for p in before:
             self.assertIn(p['_Search__id'], [q['_Search__id'] for q in after])
 
+    def test_searchCarriesCurationDate(self):
+        """
+        Every search result says when its record was curated into Qresp --
+        read from the ObjectId, so a record stored before the field existed
+        has one too -- and Explore can put the newest first.
+        """
+        from datetime import datetime, timezone
+        from bson import ObjectId
+        dao = PaperDAO()
+        __location__ = os.path.realpath(
+            os.path.join(os.getcwd(), os.path.dirname(__file__)))
+        with open(os.path.join(__location__, 'data.json')) as f:
+            paperdata = json.load(f)
+        older = Paper(**paperdata)
+        older.id = ObjectId.from_datetime(
+            datetime(2019, 5, 1, tzinfo=timezone.utc))
+        older.save()
+        results = {p['_Search__id']: p['_Search__curated_at']
+                   for p in dao.getAllFilteredSearchObjects()}
+        self.assertEqual(2, len(results))
+        self.assertEqual("2019-05-01T00:00:00+00:00", results[str(older.id)])
+        newest = max(results, key=lambda i: results[i])
+        self.assertNotEqual(str(older.id), newest)
+        self.assertTrue(results[newest] > results[str(older.id)])
+
+    def test_curationDateOfANonObjectIdIsEmpty(self):
+        """ An id that is not an ObjectId has no curation date, not an error. """
+        from project.paperdao import curated_at_of
+
+        class Record(object):
+            id = "not-an-object-id"
+        self.assertEqual("", curated_at_of(Record()))
+
     def test_insertDOI(self):
         """
         Tests for insertion of DOI
@@ -235,7 +268,7 @@ class TestPaperDAO(unittest.TestCase):
         `info.insertedBy.affiliation` is where the PERSON doing the curating
         works -- a `Person` attribute, shared with PIs and authors.
         `institution` is a `Paper` attribute about the RECORD. A curator at
-        Duke can perfectly well curate a paper from UChicago, so neither may
+        Argonne can perfectly well curate a paper from UChicago, so neither may
         ever be filled in from the other.
         """
         dao = PaperDAO()
@@ -244,7 +277,7 @@ class TestPaperDAO(unittest.TestCase):
         with open(os.path.join(__location__, 'data.json')) as f:
             paperdata = json.load(f)
         paperdata['reference']['title'] = "Affiliation is not institution"
-        paperdata['info']['insertedBy']['affiliation'] = "Duke University"
+        paperdata['info']['insertedBy']['affiliation'] = "Argonne National Laboratory"
         # Deliberately NOT setting `institution`.
         paperid = dao.insertIntoPapers(paperdata)
         self.assertIsNotNone(paperid)
@@ -260,7 +293,7 @@ class TestPaperDAO(unittest.TestCase):
         # ...and the curator's own affiliation is untouched by any of this.
         # `PaperDetails` flattens insertedBy, so it is a sibling key here --
         # which is exactly why the two must not share a name or a value.
-        self.assertEqual("Duke University", details['affiliation'])
+        self.assertEqual("Argonne National Laboratory", details['affiliation'])
         self.assertNotEqual(details['affiliation'], details['institution'])
 
     def test_getWorkflowForChartDetails(self):

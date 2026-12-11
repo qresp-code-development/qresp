@@ -1,4 +1,4 @@
-import { useEffect, useContext, Fragment, useState } from "react";
+import { useEffect, useContext, Fragment, useMemo, useState } from "react";
 
 import { useRouter } from "next/router";
 
@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 
 import SEO from "../components/seo";
+import ExploreTabs from "../components/Explore/ExploreTabs";
 
 import { RegularStyledButton } from "../components/button";
 import RecordTable from "../components/Table/Table";
@@ -21,16 +22,27 @@ import WorkTypeFilter, {
   ALL_WORK_TYPES,
   filterRowsByWorkType,
 } from "../components/WorkTypeFilter";
+import FileServerFilter, {
+  ANY_FILE_SERVER,
+  filterRowsByFileServer,
+} from "../components/FileServerFilter";
 
 import axios from "axios";
 import AlertContext from "../Context/Alert/alertContext";
 import ServerContext from "../Context/Servers/serverContext";
 import { mergeRecordsByServer } from "../Utils/recordSources";
+import { readViewState, writeViewState } from "../Utils/viewState";
 import SHIPPED_SERVERS from "../data/qresp_servers.js";
 
 
 const EMPTY_DATA = { papers: {}, authors: [], collections: [], publications: [] };
 const EMPTY_ERROR = { is: false, msg: "", failed: [], filters: {}, total: false };
+const NO_SERVERS = [];
+const NO_NAMES = {};
+
+// Explore's view (filters here, keyword/sort/page in the table) is kept per
+// history entry, so Back from a record shows the list as it was left.
+const VIEW_STATE_NAME = "explore";
 
 const YearCell = ({ rowdata }) => (
   <Typography
@@ -44,7 +56,7 @@ const YearCell = ({ rowdata }) => (
 
 // THIS SITE'S OWN RECORDS. The federation list names the public nodes, so a
 // staging or development server (https://localhost:8444) searched only
-// production and Duke -- its own newly published records never appeared.
+// the other nodes -- its own newly published records never appeared.
 // Explore asks for this origin to be included; production is already on
 // the list, so nothing changes there.
 export const withOwnOrigin = (servers, origin) => {
@@ -56,7 +68,7 @@ export const withOwnOrigin = (servers, origin) => {
 
 const search = ({
   selectedservers: requestedServers,
-  servernames: givenNames = {},
+  servernames: givenNames = NO_NAMES,
   includeSelf = false,
 }) => {
   // null until the browser has said which origin this page is on.
@@ -67,12 +79,18 @@ const search = ({
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [includeSelf, (requestedServers || []).join(",")]);
-  const selectedservers = resolvedServers || requestedServers || [];
+  const selectedservers = resolvedServers || requestedServers || NO_SERVERS;
   const ownOrigin = typeof window !== "undefined" ? window.location.origin : "";
-  const servernames =
-    includeSelf && ownOrigin && !givenNames[ownOrigin]
-      ? { ...givenNames, [ownOrigin]: "This server" }
-      : givenNames;
+  // Memoised, like the rows built from it below: a new object on every
+  // render made the table see "new rows" on every render and drop back to
+  // its first page.
+  const servernames = useMemo(
+    () =>
+      includeSelf && ownOrigin && !givenNames[ownOrigin]
+        ? { ...givenNames, [ownOrigin]: "This server" }
+        : givenNames,
+    [includeSelf, ownOrigin, givenNames]
+  );
   const { setAlert, unsetAlert } = useContext(AlertContext);
   const { setSelected } = useContext(ServerContext);
 
@@ -88,7 +106,7 @@ const search = ({
 
   // HOW MANY sources are missing, never WHICH institution runs them.
   //
-  // A public notice reading "Duke University could not be reached" puts an
+  // A public notice reading "<University> could not be reached" puts an
   // institution's name next to a failure it has nothing to do with -- a Qresp
   // node is shared search infrastructure, and a reader has no use for its
   // operator's name. The count is the part they can act on: it says whether
@@ -197,6 +215,19 @@ const search = ({
 
   const columns = [
     {
+      // When the record was curated into Qresp (see curationTime). Not
+      // shown; it is the default order, so a curator who has just
+      // published finds their record at the top.
+      label: "Curation date",
+      name: "curated",
+      view: null,
+      hidden: true,
+      options: {
+        sort: true,
+        value: (data) => (typeof data === "number" && Number.isFinite(data) ? data : 0),
+      },
+    },
+    {
       label: "Record",
       name: "paper",
       view: Summary,
@@ -245,6 +276,7 @@ const search = ({
   ];
 
   const sortBarOptions = [
+    { label: "Curation date", field: "curated" },
     { label: "Year", field: "year" },
     { label: "Title", field: "paper" },
     { label: "Author", field: "author" },
@@ -284,18 +316,43 @@ const search = ({
 
   // ONE list across every node that answered, with each RECORD shown once.
   //
-  // A record copied onto both UChicago and Duke would otherwise appear as two
+  // A record copied onto two nodes would otherwise appear as two
   // identical rows. Copies are merged on the record id -- never the DOI, so
   // two curators' records of the same paper both stay listed. Merging is
   // done here, before anything downstream sees the rows, so search, filter,
   // sort and the empty state all operate on the same combined list.
-  const rows = mergeRecordsByServer(papers, servernames, selectedservers);
+  const rows = useMemo(
+    () => mergeRecordsByServer(papers, servernames, selectedservers),
+    [papers, servernames, selectedservers]
+  );
 
   // Explore's record-type filter (All by default). It narrows whatever the
   // page currently holds, Advanced Search results included, so the two
   // combine; the counts on each option come from the same rows.
   const [workType, setWorkType] = useState(ALL_WORK_TYPES);
-  const shownRows = filterRowsByWorkType(rows, workType);
+  // And where the files live (RCC, NERSC, ...). Each filter's counts come
+  // from the rows the OTHER filter leaves, so a count is what clicking shows.
+  const [fileServer, setFileServer] = useState(ANY_FILE_SERVER);
+  const rowsOfType = useMemo(() => filterRowsByWorkType(rows, workType), [rows, workType]);
+  const rowsOnServer = useMemo(() => filterRowsByFileServer(rows, fileServer), [rows, fileServer]);
+  const shownRows = useMemo(
+    () => filterRowsByFileServer(rowsOfType, fileServer),
+    [rowsOfType, fileServer]
+  );
+
+  // Both filters come back on Back (see Utils/viewState). Read after mount
+  // so the server-rendered page and the first client render agree; saved
+  // only once the saved view has been read, so defaults never overwrite it.
+  const [viewRestored, setViewRestored] = useState(false);
+  useEffect(() => {
+    const saved = readViewState(VIEW_STATE_NAME);
+    if (saved && typeof saved.workType === "string") setWorkType(saved.workType);
+    if (saved && typeof saved.fileServer === "string") setFileServer(saved.fileServer);
+    setViewRestored(true);
+  }, []);
+  useEffect(() => {
+    if (viewRestored) writeViewState(VIEW_STATE_NAME, { workType, fileServer });
+  }, [viewRestored, workType, fileServer]);
 
   useEffect(() => {
     if (resolvedServers !== null) setSelected(resolvedServers);
@@ -349,6 +406,7 @@ const search = ({
             >
               Explore
             </Typography>
+            <ExploreTabs current="records" />
             <Typography
               variant="h4"
               component="h1"
@@ -462,12 +520,14 @@ const search = ({
             </Box>
           ) : (
             <Fragment>
-              <WorkTypeFilter rows={rows} value={workType} onChange={setWorkType} />
+              <WorkTypeFilter rows={rowsOnServer} value={workType} onChange={setWorkType} />
+              <FileServerFilter rows={rowsOfType} value={fileServer} onChange={setFileServer} />
               <RecordTable
                 rows={shownRows}
                 columns={columns}
-                defaultOrderBy="year"
+                defaultOrderBy="curated"
                 defaultOrder="desc"
+                persistKey={`${VIEW_STATE_NAME}-table`}
                 sortBarOptions={sortBarOptions}
                 hideCount={navigating || countIsUnknown}
                 loading={navigating || loading}

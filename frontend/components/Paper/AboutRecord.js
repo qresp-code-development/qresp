@@ -6,6 +6,8 @@ import { FolderOpen, Gavel } from "@mui/icons-material";
 
 import CuratorProfileCard from "./CuratorProfileCard";
 import licenses from "../../data/licenses";
+import { repoFilesOf, shortCommit } from "../../Utils/repoLookup";
+import { fileServerInfo, fileServerOf } from "../../Utils/fileServers";
 
 const InfoCard = ({ icon, title, children }) => (
   <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 3 }}>
@@ -40,6 +42,8 @@ const AboutRecord = ({ paperId, preview, curator, fileServerPath, license }) => 
   }, [paperId, preview]);
 
   const licenseInfo = license ? licenses[license] : null;
+  const repo = repoFilesOf(fileServerPath);
+  const server = repo ? null : fileServerInfo(fileServerOf(fileServerPath));
 
   return (
     <Grid container spacing={2.5}>
@@ -50,17 +54,21 @@ const AboutRecord = ({ paperId, preview, curator, fileServerPath, license }) => 
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
           {fileServerPath && (
             <InfoCard icon={<FolderOpen fontSize="small" />} title="Data location">
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-                Files for this record are hosted on the research computing server:
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }} data-testid="data-location-text">
+                {repo
+                  ? `Files for this record are in a ${repo.hostLabel} repository, at commit ${shortCommit(repo.commit)}:`
+                  : server
+                  ? `Files for this record are hosted on the ${server.full} file server:`
+                  : "Files for this record are hosted on the research computing server:"}
               </Typography>
               <MuiLink
-                href={fileServerPath}
+                href={repo ? repo.treeUrl : fileServerPath}
                 target="_blank"
                 rel="noopener noreferrer"
                 variant="body2"
                 sx={{ wordBreak: "break-all", color: "#800000" }}
               >
-                {fileServerPath}
+                {repo ? `${repo.path}${repo.folder ? `/${repo.folder}` : ""}` : fileServerPath}
               </MuiLink>
             </InfoCard>
           )}

@@ -11,6 +11,57 @@ import { RELATED_TO, fromStoredEdge, prefixOf } from "./workflowGraph";
 
 export const X_GAP = 250;
 export const Y_GAP = 92;
+// Top to bottom the two gaps swap roles: a step down only needs a box's
+// height, a neighbour across needs a box's width.
+export const TB_STEP_GAP = 130;
+export const TB_SIBLING_GAP = 200;
+
+// WHAT THE CURATOR MAY CHANGE about the picture. Presentation only: none of
+// it is part of the record, and it is kept in this browser, never published.
+//
+//   columns    how many steps sit side by side before the flow wraps onto a
+//              new band below (0 = "auto": every step on one line).
+//   direction  "LR" reads left to right, "TB" top to bottom.
+//   spacing    how far apart the boxes sit.
+export const DIRECTIONS = ["LR", "TB"];
+export const SPACING = { compact: 0.75, normal: 1, roomy: 1.35 };
+export const MAX_COLUMNS = 8;
+export const LAYOUT_DEFAULTS = { columns: 0, direction: "LR", spacing: "normal" };
+
+/** Any stored or typed options -> a complete, valid set. */
+export const normalizeLayoutOptions = (options) => {
+  const given = options && typeof options === "object" ? options : {};
+  const columns = parseInt(given.columns, 10);
+  return {
+    columns:
+      Number.isFinite(columns) && columns > 0 ? Math.min(columns, MAX_COLUMNS) : 0,
+    direction: DIRECTIONS.includes(given.direction) ? given.direction : "LR",
+    spacing: SPACING[given.spacing] ? given.spacing : "normal",
+  };
+};
+
+// Where the choice is kept: this browser's storage, like any view setting.
+export const LAYOUT_PREFS_KEY = "qresp:workflowLayout";
+
+export const readLayoutPrefs = () => {
+  try {
+    const raw = window.localStorage.getItem(LAYOUT_PREFS_KEY);
+    return normalizeLayoutOptions(raw ? JSON.parse(raw) : null);
+  } catch (e) {
+    return { ...LAYOUT_DEFAULTS };
+  }
+};
+
+export const saveLayoutPrefs = (options) => {
+  try {
+    window.localStorage.setItem(
+      LAYOUT_PREFS_KEY,
+      JSON.stringify(normalizeLayoutOptions(options))
+    );
+  } catch (e) {
+    // Storage unavailable: the choice still holds for this visit.
+  }
+};
 
 // Where a node with no connections sits, by kind.
 const KIND_COLUMN = { h: 0, d: 0, t: 1, s: 1, c: 2 };
@@ -25,10 +76,13 @@ const average = (values) =>
   values.length ? values.reduce((sum, v) => sum + v, 0) / values.length : null;
 
 /**
- * {id: {x, y}} for every node, plus the column count and tallest column.
- * Feedback loops and undirected `related_to` edges do not pull a node right.
+ * {id: {x, y}} for every node, plus the step count (`columns`), the tallest
+ * step (`rows`), how many bands the flow wrapped onto and the picture's size
+ * in pixels. Feedback loops and undirected `related_to` edges do not pull a
+ * node right. `options` is the curator's choice -- see LAYOUT_DEFAULTS.
  */
-export const layoutWorkflow = (nodeIds, edges) => {
+export const layoutWorkflow = (nodeIds, edges, options) => {
+  const { columns: perBand, direction, spacing } = normalizeLayoutOptions(options);
   const ids = Array.from(new Set(nodeIds || []));
   const known = new Set(ids);
   const preds = {};
@@ -124,19 +178,51 @@ export const layoutWorkflow = (nodeIds, edges) => {
     sweep(backward, succs);
   }
 
-  const positions = {};
-  columns.forEach((column, c) =>
-    column.forEach((id, i) => {
-      positions[id] = {
-        x: c * X_GAP,
-        y: (i - (column.length - 1) / 2) * Y_GAP,
-      };
-    })
+  // WRAPPING. With a column count set, steps beyond it start a new band
+  // below (or, top to bottom, beside) the last one, so a long chain fits the
+  // screen instead of running off it. Each step keeps its own column inside
+  // its band, so the flow still reads in order.
+  const per = perBand > 0 ? perBand : Math.max(1, columns.length);
+  const bandCount = Math.max(1, Math.ceil(columns.length / per));
+  const bandRows = Array.from({ length: bandCount }, (_, b) =>
+    Math.max(0, ...columns.slice(b * per, (b + 1) * per).map((column) => column.length))
   );
+  // Each band's middle, in rows, with one empty row between bands; then all
+  // of it centred on 0 so a single band sits exactly where it always did.
+  const bandMiddle = [];
+  let filled = 0;
+  bandRows.forEach((rows, b) => {
+    bandMiddle[b] = filled + (rows - 1) / 2;
+    filled += rows + 1;
+  });
+  const middle = (filled - 2) / 2;
+
+  const scale = SPACING[spacing];
+  const stepGap = (direction === "TB" ? TB_STEP_GAP : X_GAP) * scale;
+  const siblingGap = (direction === "TB" ? TB_SIBLING_GAP : Y_GAP) * scale;
+
+  const positions = {};
+  columns.forEach((column, c) => {
+    const band = Math.floor(c / per);
+    const step = c % per;
+    column.forEach((id, i) => {
+      const along = step * stepGap;
+      const across = (bandMiddle[band] - middle + i - (column.length - 1) / 2) * siblingGap;
+      positions[id] =
+        direction === "TB" ? { x: across, y: along } : { x: along, y: across };
+    });
+  });
+
+  const extent = (axis) => {
+    const values = Object.values(positions).map((pos) => pos[axis]);
+    return values.length ? Math.max(...values) - Math.min(...values) : 0;
+  };
   return {
     positions,
     columns: columns.length,
     rows: Math.max(0, ...columns.map((column) => column.length)),
+    bands: columns.length ? bandCount : 0,
+    size: { width: extent("x"), height: extent("y") },
   };
 };
 

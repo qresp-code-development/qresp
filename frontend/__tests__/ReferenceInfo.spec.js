@@ -47,7 +47,7 @@ describe("the institution chip on the paper-details byline", () => {
   it("puts the institution chip on the byline row, beside the authors", () => {
     render(
       <ReferenceInfo
-        referenceData={referenceData({ institution: "Duke University" })}
+        referenceData={referenceData({ institution: "Argonne National Laboratory" })}
       />
     );
     const byline = screen.getByText(/by robin sharedname/i);
