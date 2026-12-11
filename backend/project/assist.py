@@ -285,13 +285,53 @@ def quota_exempt(email):
                 and (user.get("email") or "").strip().lower() == email)
 
 
+# Site-wide daily ceiling on provider calls by people WITHOUT an exemption.
+# The per-user limit alone has no total: anyone can make accounts, so N
+# throwaway accounts would get N x the daily limit. This caps the whole
+# site's non-admin spend per day no matter how many accounts exist. Admins
+# and QRESP_AI_UNLIMITED_EMAILS are not counted toward it and never refused.
+SITE_DAILY_LIMIT_DEFAULT = 200
+# Stored in AssistUsage like a user; it has no "@", so no sign-in can own it.
+SITE_USAGE_KEY = "*site*"
+
+USER_LIMIT_MESSAGE = ("You have reached today's AI suggestion limit; please "
+                      "try again tomorrow.")
+SITE_LIMIT_MESSAGE = ("The AI features have reached today's limit for this "
+                      "site; please try again tomorrow.")
+
+
+def site_daily_limit():
+    """QRESP_AI_MAX_REQUESTS_PER_DAY_TOTAL, default 200."""
+    return _int_env("AI_MAX_REQUESTS_PER_DAY_TOTAL", SITE_DAILY_LIMIT_DEFAULT)
+
+
+class QuotaRefused(object):
+    """A falsy refusal that says WHICH limit was hit, so callers that only
+    test `if not allowed` keep working."""
+
+    def __init__(self, site):
+        self.site = site
+
+    def __bool__(self):
+        return False
+
+    @property
+    def message(self):
+        return SITE_LIMIT_MESSAGE if self.site else USER_LIMIT_MESSAGE
+
+
+def quota_message(refused):
+    return getattr(refused, "message", USER_LIMIT_MESSAGE)
+
+
 def _consume_daily_quota(email, limit, amount):
     """Count `amount` PROVIDER CALLS against the user's daily quota (a
     chunked manuscript costs one unit per chunk, so multi-call requests
-    cannot bypass the intended cost limit). Returns True when allowed; a
-    rejected request is compensated back so it does not burn quota. Only
-    email/day/count are ever stored — no request content. Admins (see
-    quota_exempt) are counted but never refused."""
+    cannot bypass the intended cost limit) AND the site-wide total. Returns
+    True when allowed, else a falsy QuotaRefused; a rejected request is
+    compensated back so it does not burn quota. Only email/day/count are
+    ever stored — no request content. Admins (see quota_exempt) are counted
+    under their own email but never refused, and not counted site-wide."""
     from project.models import AssistUsage
     day = datetime.utcnow().strftime("%Y-%m-%d")
     AssistUsage.objects(email=email, day=day).update_one(
@@ -299,10 +339,32 @@ def _consume_daily_quota(email, limit, amount):
     if quota_exempt(email):
         return True
     usage = AssistUsage.objects(email=email, day=day).first()
-    if usage is not None and usage.count <= limit:
-        return True
-    AssistUsage.objects(email=email, day=day).update_one(inc__count=-amount)
-    return False
+    if usage is None or usage.count > limit:
+        AssistUsage.objects(email=email, day=day).update_one(inc__count=-amount)
+        return QuotaRefused(site=False)
+    AssistUsage.objects(email=SITE_USAGE_KEY, day=day).update_one(
+        inc__count=amount, upsert=True)
+    site = AssistUsage.objects(email=SITE_USAGE_KEY, day=day).first()
+    if site is None or site.count > site_daily_limit():
+        AssistUsage.objects(email=SITE_USAGE_KEY, day=day).update_one(inc__count=-amount)
+        AssistUsage.objects(email=email, day=day).update_one(inc__count=-amount)
+        print("AI site-wide daily limit reached (%d)" % site_daily_limit())
+        return QuotaRefused(site=True)
+    return True
+
+
+def refund_quota(email, amount):
+    """Give back `amount` units for provider calls that produced nothing,
+    to the user and (for non-exempt users) to the site-wide total."""
+    if not email or amount <= 0:
+        return
+    from project.models import AssistUsage
+    day = datetime.utcnow().strftime("%Y-%m-%d")
+    AssistUsage.objects(email=email, day=day, count__gte=amount).update_one(
+        inc__count=-amount)
+    if not quota_exempt(email):
+        AssistUsage.objects(email=SITE_USAGE_KEY, day=day,
+                            count__gte=amount).update_one(inc__count=-amount)
 
 
 # ---- provider call -----------------------------------------------------------
@@ -929,8 +991,7 @@ def suggest_keywords(body):
         return {"error": "AI keyword suggestions are temporarily "
                          "unavailable."}, 503
     if not allowed:
-        return {"error": "You have reached today's AI suggestion limit. "
-                         "Please try again tomorrow."}, 429
+        return {"error": quota_message(allowed)}, 429
 
     vocabulary, known = _qresp_taxonomy()
     payload = {"publication": publication}

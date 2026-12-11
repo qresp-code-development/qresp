@@ -102,22 +102,15 @@ def _start(body, cost):
         print("Curation AI usage counter failed: %s" % type(e).__name__)
         return None, None, ({"error": "AI suggestions are temporarily unavailable."}, 503)
     if not allowed:
-        return None, None, ({"error": "You have reached today's AI suggestion limit; "
-                                      "please try again tomorrow."}, 429)
+        return None, None, ({"error": assist.quota_message(allowed)}, 429)
     return cfg, email, None
 
 
 def _refund(email, amount):
     """Give back quota for provider calls that produced nothing: an overloaded
     or failed call should not use up the curator's daily allowance."""
-    if not email or amount <= 0:
-        return
     try:
-        from datetime import datetime
-        from project.models import AssistUsage
-        day = datetime.utcnow().strftime("%Y-%m-%d")
-        AssistUsage.objects(email=email, day=day, count__gte=amount).update_one(
-            inc__count=-amount)
+        assist.refund_quota(email, amount)
     except Exception as e:
         print("Curation AI quota refund failed: %s" % type(e).__name__)
 
