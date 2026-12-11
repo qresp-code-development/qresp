@@ -9,6 +9,7 @@ import CuratorContext from "../../Context/Curator/curatorContext";
 import CuratorHelperContext from "../../Context/CuratorHelpers/curatorHelperContext";
 import SwitchFade from "../switchFade";
 import { CODE_HOSTS, isRepoFilesPath, needsFolder } from "../../Utils/workTypes";
+import { repoFilesOf, shortCommit } from "../../Utils/repoLookup";
 
 const FileServerElement = () => {
   const { fileServerPath, workType, codeHost } = useContext(CuratorContext);
@@ -20,6 +21,7 @@ const FileServerElement = () => {
   // GitHub or GitLab does not -- which only changes the wording.)
   const expected = needsFolder(workType, codeHost);
   const [adding, setAdding] = useState(false);
+  const repo = repoFilesOf(fileServerPath);
 
   useEffect(() => {
     setEditing("fileServerPathInfo", false);
@@ -59,7 +61,11 @@ const FileServerElement = () => {
         >
           {isRepoFilesPath(fileServerPath) && (
             <Typography variant="body2" color="text.secondary" data-testid="fileserver-repo">
-              The record&rsquo;s files link to the repository at the commit it was read from.
+              {repo
+                ? `Files are in the ${repo.hostLabel} repository ${repo.path}` +
+                  `${repo.folder ? ` (folder ${repo.folder})` : ""}, pinned to commit ` +
+                  `${shortCommit(repo.commit)}: every figure, dataset and script links to that commit.`
+                : "The record\u2019s files link to the repository at the commit it was read from."}
             </Typography>
           )}
           {!fileServerPath && (

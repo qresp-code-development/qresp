@@ -287,3 +287,262 @@ class TestAnalyzeRepoEndpoint(CurationTestBase):
             response = self.post(url="https://example.org/org/repo")
         self.assertEqual(400, response.status_code)
         get.assert_not_called()
+
+
+# ---- a paper's (or any non-code record's) files kept in a repository -------
+
+PAPER_FILES = [
+    "README.md",
+    ".gitignore",
+    ".github/workflows/ci.yml",
+    "datasets/bandgap/values.csv",
+    "datasets/single.csv",
+    "charts/figure_01/preview.png",
+    "charts/figure_01/notebook.ipynb",
+    "charts/figure_01/data/points.csv",
+    "scripts/analysis/analyze.py",
+    "scripts/plot.py",
+]
+PAPER_TEXTS = {"scripts/plot.py": '"""Plot the band gaps."""\nimport numpy\n'}
+
+
+def fake_host(files, calls=None):
+    """A GitHub fetcher over `files`, recording the ref it was asked for."""
+    def fetch(path, ref=""):
+        if calls is not None:
+            calls.append((path, ref))
+        return dict(fake_github(path), name=path.split("/")[-1],
+                    files=list(files), branch=ref or "main", ref=ref)
+    return fetch
+
+
+class TestParseRepoLocation(CurationTestBase):
+    def test_a_link_can_name_a_ref_and_a_folder(self):
+        self.assertEqual(("github.com", "org/data", "v1.0", "paper/2024"),
+                         ra.parse_repo_location(
+                             "https://github.com/org/data/tree/v1.0/paper/2024"))
+        self.assertEqual(("github.com", "org/data", SHA, ""),
+                         ra.parse_repo_location(
+                             "https://github.com/org/data/blob/" + SHA))
+        self.assertEqual(("github.com", "org/data", SHA, ""),
+                         ra.parse_repo_location(
+                             "https://github.com/org/data/commit/" + SHA))
+        self.assertEqual(("gitlab.com", "g/sub/p", "main", "my data"),
+                         ra.parse_repo_location(
+                             "https://gitlab.com/g/sub/p/-/tree/main/my%20data"))
+        self.assertEqual(("github.com", "org/data", "", ""),
+                         ra.parse_repo_location("github.com/org/data"))
+
+    def test_refs_and_folders_are_validated(self):
+        for ok in ("main", "v1.2.0", "feature/new-plots", SHA, "release_2"):
+            self.assertEqual(ok, ra.clean_ref(ok))
+        self.assertEqual("", ra.clean_ref("  "))
+        for bad in ("../x", "a..b", "-x", "a b", "x?y", "a//b", "x/", "x.lock",
+                    "x#y", "%2e%2e", "a" * 300):
+            with self.assertRaises(ra.RepoError, msg=bad):
+                ra.clean_ref(bad)
+        for bad in ("https://github.com/org/r/tree/main/../../x",
+                    "https://github.com/org/r/tree/main/%2e%2e/x",
+                    "https://github.com/org/r/tree/a..b"):
+            with self.assertRaises(ra.RepoError, msg=bad):
+                ra.parse_repo_location(bad)
+
+
+class TestPinnedToARef(CurationTestBase):
+    def test_the_named_ref_is_what_is_read(self):
+        calls = []
+        out = ra.analyze_repo_url("https://github.com/org/mycode", ref="v1.2.0",
+                                  fetchers={"github.com": fake_host(FILES, calls)},
+                                  read_text=lambda url: "")
+        self.assertEqual([("org/mycode", "v1.2.0")], calls)
+        self.assertEqual("v1.2.0", out["repo"]["ref"])
+
+    def test_a_pinned_root_is_read_at_its_own_commit(self):
+        calls = []
+        ra.analyze_repo_url("https://github.com/org/data/blob/" + SHA,
+                            work_type="paper",
+                            fetchers={"github.com": fake_host(PAPER_FILES, calls)},
+                            read_text=lambda url: "")
+        self.assertEqual([("org/data", SHA)], calls)
+
+    def test_an_explicit_ref_wins_over_the_link(self):
+        calls = []
+        ra.analyze_repo_url("https://github.com/org/data/tree/main",
+                            ref="v2", pin_only=True,
+                            fetchers={"github.com": fake_host(PAPER_FILES, calls)})
+        self.assertEqual([("org/data", "v2")], calls)
+
+    def test_no_ref_keeps_the_old_one_argument_fetcher_call(self):
+        # fake_github takes only the path, as the existing fetchers did.
+        out = ra.analyze_repo_url("https://github.com/org/mycode", pin_only=True,
+                                  fetchers={"github.com": fake_github})
+        self.assertEqual(SHA, out["repo"]["commit"])
+
+    def test_github_is_asked_for_the_ref_and_a_missing_one_is_explained(self):
+        seen = []
+
+        class Response:
+            def __init__(self, data=None, text=""):
+                self._data, self.text = data, text
+
+            def json(self):
+                return self._data
+
+        def get(url, headers=None, params=None):
+            seen.append(url)
+            if url.endswith("/commits/no/such"):
+                raise ra.RepoError("not found", 422)
+            if "/commits/" in url:
+                return Response(text=SHA)
+            if "/git/trees/" in url:
+                return Response({"tree": [{"type": "blob", "path": "a.py"}]})
+            if url.endswith(("/releases/latest", "/tags")):
+                raise ra.RepoError("none", 404)
+            return Response({"default_branch": "main", "name": "data"})
+
+        with mock.patch.object(ra, "_get", side_effect=get):
+            repo = ra.fetch_github("org/data", "feature/x")
+            self.assertIn("https://api.github.com/repos/org/data/commits/feature/x",
+                          seen)
+            self.assertEqual(SHA, repo["commit"])
+            self.assertEqual("feature/x", repo["branch"])
+            with self.assertRaises(ra.RepoError) as caught:
+                ra.fetch_github("org/data", "no/such")
+        self.assertEqual(404, caught.exception.status)
+        self.assertIn('"no/such"', str(caught.exception))
+
+
+class TestPinOnly(CurationTestBase):
+    def test_pins_without_reading_any_file(self):
+        def read_text(url):
+            raise AssertionError("pin_only must not read files")
+
+        out = ra.analyze_repo_url("https://github.com/org/data", pin_only=True,
+                                  work_type="paper",
+                                  fetchers={"github.com": fake_host(PAPER_FILES)},
+                                  read_text=read_text)
+        self.assertEqual("https://github.com/org/data/blob/" + SHA, out["root"])
+        self.assertEqual(SHA, out["repo"]["commit"])
+        self.assertNotIn("candidates", out)
+
+
+class TestARecordsFilesInARepository(CurationTestBase):
+    def analyze(self, url="https://github.com/org/data", files=PAPER_FILES,
+                **kwargs):
+        read = []
+
+        def read_text(url):
+            read.append(url)
+            return PAPER_TEXTS.get(url.split(SHA + "/", 1)[1], "")
+
+        out = ra.analyze_repo_url(url, fetchers={"github.com": fake_host(files)},
+                                  read_text=read_text, **kwargs)
+        return out, read
+
+    def test_a_folder_standard_repository_is_read_like_a_project_folder(self):
+        out, read = self.analyze(work_type="paper")
+        self.assertEqual("folder", out["layout"])
+        self.assertEqual("standard", out["structure_mode"])
+        self.assertEqual("https://github.com/org/data/blob/" + SHA, out["root"])
+        self.assertEqual(SHA, out["repo"]["commit"])
+        charts = out["candidates"]["charts"]
+        self.assertEqual(["charts/figure_01/preview.png"],
+                         [c["proposal"]["imageFile"] for c in charts])
+        self.assertIn(["datasets/bandgap"],
+                      [c["proposal"]["files"] for c in out["candidates"]["datasets"]])
+        self.assertIn(["scripts/plot.py"],
+                      [c["proposal"]["files"] for c in out["candidates"]["scripts"]])
+        # .github/ and dot-files are tooling, not a structure problem.
+        self.assertEqual([], [i for i in out["structure_issues"]
+                              if i["path"].startswith(".")])
+        # Every evidence read is at the pinned commit.
+        for url in read:
+            self.assertTrue(url.startswith(
+                "https://raw.githubusercontent.com/org/data/%s/" % SHA), url)
+        # The folder analysis's own response keys are all there.
+        for key in ("boundary_trees", "chart_image_groups", "suggestions",
+                    "normalized_roles"):
+            self.assertIn(key, out)
+
+    def test_every_non_code_type_gets_the_folder_reading(self):
+        for work_type in ("paper", "report", "dataset", "other"):
+            out, _read = self.analyze(work_type=work_type)
+            self.assertEqual("folder", out["layout"], work_type)
+
+    def test_the_folder_analysis_options_are_honoured_and_validated(self):
+        out, _read = self.analyze(work_type="paper",
+                                  boundaries={"datasets": ["datasets/single.csv"]})
+        self.assertEqual([["datasets/single.csv"]],
+                         [c["proposal"]["files"] for c in out["candidates"]["datasets"]])
+        with self.assertRaises(ra.RepoError) as caught:
+            self.analyze(work_type="paper",
+                         boundaries={"datasets": ["../outside"]})
+        self.assertEqual(400, caught.exception.status)
+
+    def test_a_folder_inside_the_repository_is_the_root(self):
+        nested = ["paper2024/" + p for p in PAPER_FILES if not p.startswith(".")]
+        out, read = self.analyze(
+            url="https://github.com/org/data/tree/main/paper2024",
+            files=nested + ["other/charts/x/y.png"], work_type="paper")
+        self.assertEqual("https://github.com/org/data/blob/%s/paper2024" % SHA,
+                         out["root"])
+        self.assertEqual("paper2024", out["repo"]["folder"])
+        self.assertEqual(["charts/figure_01/preview.png"],
+                         [c["proposal"]["imageFile"] for c in out["candidates"]["charts"]])
+        for url in read:
+            self.assertTrue(url.startswith(
+                "https://raw.githubusercontent.com/org/data/%s/paper2024/" % SHA), url)
+
+    def test_an_empty_folder_is_explained(self):
+        with self.assertRaises(ra.RepoError) as caught:
+            self.analyze(url="https://github.com/org/data/tree/main/nothing",
+                         work_type="paper")
+        self.assertEqual(404, caught.exception.status)
+        self.assertIn("nothing", str(caught.exception))
+
+    def test_any_other_layout_is_read_figure_first_without_a_repository_tool(self):
+        out, _read = self.analyze(files=FILES, work_type="paper")
+        self.assertEqual("figures", out["layout"])
+        self.assertTrue(out["candidates"]["charts"])
+        names = [t["proposal"]["packageName"] for t in out["candidates"]["tools"]]
+        self.assertNotIn("data", names)
+        self.assertTrue(any("not laid out like a Qresp project folder" in n
+                            for n in out["warnings"]))
+
+    def test_a_code_record_is_still_read_figure_first(self):
+        for work_type in (None, "", "software"):
+            out, _read = self.analyze(files=PAPER_FILES, work_type=work_type)
+            self.assertEqual("figures", out["layout"])
+            self.assertEqual("data", out["candidates"]["tools"][0]["proposal"]["packageName"])
+
+
+class TestAnalyzeRepoEndpointOptions(CurationTestBase):
+    def post(self, body):
+        with mock.patch.dict(ra.FETCHERS,
+                             {"github.com": fake_host(PAPER_FILES)}), \
+                mock.patch("project.repoanalysis._read_text",
+                           side_effect=lambda url: ""):
+            return self.client.post("/api/curation/analyze-repo", json=body,
+                                    headers={"X-CSRF-Token": self.csrf})
+
+    def test_passes_ref_work_type_and_pin_only_through(self):
+        self.login()
+        response = self.post({"url": "https://github.com/org/data",
+                              "ref": "v1.0", "work_type": "paper",
+                              "pin_only": True})
+        self.assertEqual(200, response.status_code, response.text)
+        self.assertEqual("v1.0", response.json()["repo"]["ref"])
+        self.assertNotIn("candidates", response.json())
+        response = self.post({"url": "https://github.com/org/data",
+                              "work_type": "paper"})
+        self.assertEqual("folder", response.json()["layout"])
+
+    def test_a_bad_ref_is_a_400_without_any_request(self):
+        self.login()
+        with mock.patch("project.repoanalysis.requests.get") as get:
+            response = self.client.post(
+                "/api/curation/analyze-repo",
+                json={"url": "https://github.com/org/data", "ref": "../../x"},
+                headers={"X-CSRF-Token": self.csrf})
+        self.assertEqual(400, response.status_code)
+        get.assert_not_called()

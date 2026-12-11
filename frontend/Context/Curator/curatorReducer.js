@@ -20,11 +20,12 @@ import {
   UNLINK,
   SET_NODES,
   SET_EDGES,
+  SET_WORKFLOW_POSITIONS,
   SET_DOCUMENTATION,
 } from "../types";
 
 import { getNodeNumber, reduceEdgeNodeId } from "../../Utils/graph";
-import { closesLoop, edgeProblem } from "../../Utils/workflowGraph";
+import { cleanPositions, closesLoop, edgeProblem } from "../../Utils/workflowGraph";
 import { connectionEdge, isRowScoped } from "../../Utils/connectionIntent";
 
 // Ids are minted against the list as it exists at dispatch time, so a batch
@@ -47,7 +48,27 @@ const mintIds = (existing, listType, values) => {
 
 const ARTIFACT_LISTS = ["charts", "scripts", "datasets", "tools", "heads"];
 
-export default (state, action) => {
+
+// The workflow's node list is every artifact id, in ARTIFACT_LISTS order
+// (the same order CuratorState's sync effect uses). It is updated in the
+// SAME step as the artifacts: when it was left to that effect, a change that
+// added records and their links together (accepting a guided setup) gave
+// one render whose edges named nodes not listed yet, and the workflow
+// form's loop check crashed. The effect stays as a fallback; it finds
+// nothing to do.
+const withNodesInStep = (prev, next) => {
+  if (!next || !next.workflow) return next;
+  if (prev && ARTIFACT_LISTS.every((list) => prev[list] === next[list])) return next;
+  const nodes = ARTIFACT_LISTS.flatMap((list) => (next[list] || []).map((el) => el && el.id))
+    .filter(Boolean);
+  const current = next.workflow.nodes || [];
+  const same = nodes.length === current.length && nodes.every((id, i) => id === current[i]);
+  return same ? next : { ...next, workflow: { ...next.workflow, nodes } };
+};
+
+export default (state, action) => withNodesInStep(state, reduce(state, action));
+
+const reduce = (state, action) => {
   switch (action.type) {
     case SET_CURATORINFO:
       return {
@@ -146,15 +167,29 @@ export default (state, action) => {
         )
         .map((edge) => reduceEdgeNodeId(node_number_to_delete, prefix, edge));
 
+      const kept = state[action.payload.type].filter((el) => el.id != action.payload.id);
+      // Saved box positions follow their box through the renumbering.
+      const deleteWorkflow = { ...state.workflow, edges: newEdges };
+      if (state.workflow.positions) {
+        const renamed = {};
+        kept.forEach((el, i) => {
+          renamed[el.id] = `${prefix}${i}`;
+        });
+        const positions = {};
+        Object.entries(state.workflow.positions).forEach(([id, pos]) => {
+          if (id === action.payload.id) return;
+          positions[id.charAt(0) === prefix ? renamed[id] || id : id] = pos;
+        });
+        if (Object.keys(positions).length) deleteWorkflow.positions = positions;
+        else delete deleteWorkflow.positions;
+      }
       return {
         ...state,
-        [action.payload.type]: state[action.payload.type]
-          .filter((el) => el.id != action.payload.id)
-          .map((el, i) => ({
-            ...el,
-            id: `${prefix}${i}`,
-          })),
-        workflow: { ...state.workflow, edges: newEdges },
+        [action.payload.type]: kept.map((el, i) => ({
+          ...el,
+          id: `${prefix}${i}`,
+        })),
+        workflow: deleteWorkflow,
       };
 
     // A whole folder import as ONE change: records of several kinds plus the
@@ -204,6 +239,14 @@ export default (state, action) => {
         ...state,
         workflow: { ...state.workflow, nodes: [...action.payload] },
       };
+    // Replaces the whole map; an empty one means "use the automatic layout".
+    case SET_WORKFLOW_POSITIONS: {
+      const positions = cleanPositions(action.payload);
+      const workflow = { ...state.workflow };
+      if (Object.keys(positions).length) workflow.positions = positions;
+      else delete workflow.positions;
+      return { ...state, workflow };
+    }
     case SET_EDGES:
       return {
         ...state,

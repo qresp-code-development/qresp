@@ -67,7 +67,10 @@ class TestLocateFolder(CurationTestBase):
         self.assertEqual(200, response.status_code)
         body = response.json()
         self.assertFalse(body["found"])
-        self.assertEqual([FOUND], body["tried"])
+        # Every configured root is tried, RCC first, then NERSC.
+        self.assertEqual(
+            [FOUND, "https://portal.nersc.gov/cfs/m542/qresp/10.1038.s41524-025-01558-w"],
+            body["tried"])
 
     def test_only_configured_roots_are_tried(self):
         self.login()

@@ -165,7 +165,47 @@ def _model_chain(primary):
     return chain
 
 
+PROVIDER_GEMINI = "gemini"
+PROVIDER_BEDROCK = "bedrock"
+
+
+def _shared_env(key):
+    """Provider-neutral QRESP_AI_<key>, falling back to QRESP_GEMINI_<key> so
+    existing deployments keep their settings."""
+    value = _env("AI_" + key)
+    return value if value not in (None, "") else _env("GEMINI_" + key)
+
+
+def _bedrock_config():
+    """Claude on Amazon Bedrock (QRESP_AI_PROVIDER=bedrock); see ai_bedrock.py.
+    Same keys as the Gemini config so every caller works unchanged."""
+    from project import ai_bedrock
+
+    def shared_int(key, default, ceiling=None):
+        name = "AI_" + key if _env("AI_" + key) not in (None, "") else "GEMINI_" + key
+        return _int_env(name, default, ceiling=ceiling)
+
+    cfg = {
+        "PROVIDER": PROVIDER_BEDROCK,
+        "ENABLED": _truthy(_shared_env("ENABLED")),
+        "MAX_MANUSCRIPT_CHARS": shared_int(
+            "MAX_MANUSCRIPT_CHARS", GEMINI_DEFAULT_MAX_MANUSCRIPT_CHARS,
+            ceiling=GEMINI_MAX_MANUSCRIPT_CHARS_CEILING),
+        "DAILY_LIMIT": shared_int("MAX_REQUESTS_PER_USER_PER_DAY",
+                                  GEMINI_DEFAULT_DAILY_LIMIT),
+        "MAX_OUTPUT_TOKENS": shared_int(
+            "MAX_OUTPUT_TOKENS", GEMINI_DEFAULT_MAX_OUTPUT_TOKENS,
+            ceiling=GEMINI_MAX_OUTPUT_TOKENS_CEILING),
+    }
+    cfg.update(ai_bedrock.config(_env, _int_env))
+    return cfg
+
+
 def _gemini_config():
+    """The AI provider config. Named for history: QRESP_AI_PROVIDER=bedrock
+    selects Claude on Amazon Bedrock; anything else keeps Gemini."""
+    if (_env("AI_PROVIDER") or "").strip().lower() == PROVIDER_BEDROCK:
+        return _bedrock_config()
     # The model name is the only provider knob; it falls back to the default
     # once the feature is enabled, and anything that is not a plain model
     # token is refused (it would otherwise land in the request URL path).
@@ -203,7 +243,10 @@ def _gemini_config():
 
 def _gemini_ready(cfg):
     # Both required settings must be present; everything else has a safe
-    # default. Anything missing keeps the feature off (503).
+    # default. Anything missing keeps the feature off (503). Bedrock has no
+    # key here: AWS credentials come from the standard chain at call time.
+    if cfg.get("PROVIDER") == PROVIDER_BEDROCK:
+        return bool(cfg["ENABLED"])
     return bool(cfg["ENABLED"] and cfg["API_KEY"])
 
 
@@ -215,16 +258,46 @@ def _gemini_url(cfg):
 
 # ---- per-user daily limit (persistent) --------------------------------------
 
+def _unlimited_emails():
+    """QRESP_AI_UNLIMITED_EMAILS (comma-separated): people with no daily AI
+    limit who are NOT admins. Environment only, like every AI switch."""
+    raw = _env("AI_UNLIMITED_EMAILS") or ""
+    return {e.strip().lower() for e in raw.split(",") if e.strip()}
+
+
+def quota_exempt(email):
+    """No daily AI limit for admins (the QRESP_ADMIN_EMAILS allowlist, or a
+    signed-in session marked admin for this same email) and for
+    QRESP_AI_UNLIMITED_EMAILS. Their calls are still COUNTED in AssistUsage,
+    so cost stays visible; they are just never refused. nginx's per-IP rate
+    limit and the AWS budget alarm still apply to everyone."""
+    email = (email or "").strip().lower()
+    if not email:
+        return False
+    from project.auth import _admin_emails, is_admin
+    if email in _admin_emails() or email in _unlimited_emails():
+        return True
+    try:
+        user = get_current_user()
+    except RuntimeError:  # no request (scripts, tests)
+        user = None
+    return bool(user and is_admin(user)
+                and (user.get("email") or "").strip().lower() == email)
+
+
 def _consume_daily_quota(email, limit, amount):
     """Count `amount` PROVIDER CALLS against the user's daily quota (a
     chunked manuscript costs one unit per chunk, so multi-call requests
     cannot bypass the intended cost limit). Returns True when allowed; a
     rejected request is compensated back so it does not burn quota. Only
-    email/day/count are ever stored — no request content."""
+    email/day/count are ever stored — no request content. Admins (see
+    quota_exempt) are counted but never refused."""
     from project.models import AssistUsage
     day = datetime.utcnow().strftime("%Y-%m-%d")
     AssistUsage.objects(email=email, day=day).update_one(
         inc__count=amount, upsert=True)
+    if quota_exempt(email):
+        return True
     usage = AssistUsage.objects(email=email, day=day).first()
     if usage is not None and usage.count <= limit:
         return True
@@ -487,7 +560,12 @@ def call_gemini(cfg, payload, system_prompt, schema, max_output_tokens=None):
     QRESP_GEMINI_FALLBACK_MODELS when one is rate limited. A model that hit
     its daily quota is skipped until the next UTC day. Any other failure is
     returned at once -- a different model would not fix a bad request.
-    Returns (answer_text, None) or (None, error) exactly like _call_model."""
+    Returns (answer_text, None) or (None, error) exactly like _call_model.
+    With QRESP_AI_PROVIDER=bedrock the call goes to Claude instead."""
+    if cfg.get("PROVIDER") == PROVIDER_BEDROCK:
+        from project import ai_bedrock
+        return ai_bedrock.call_bedrock(cfg, payload, system_prompt, schema,
+                                       max_output_tokens)
     models = cfg.get("MODELS") or [cfg["MODEL"]]
     if len(models) == 1:
         return _call_model(cfg, payload, system_prompt, schema, max_output_tokens)

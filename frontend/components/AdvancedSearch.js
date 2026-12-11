@@ -330,7 +330,7 @@ const AdvancedSearch = ({
             </Grid>
             <Grid size={{ xs: 12, sm: 6, md: 4 }}>
               <ChipSearchField
-                title="Paper Authors"
+                title="Authors"
                 options={authors}
                 onChange={onChange}
                 name="authorsList"
@@ -340,11 +340,11 @@ const AdvancedSearch = ({
             </Grid>
             <Grid size={{ xs: 12, sm: 6, md: 4 }}>
               <ChipSearchField
-                title="Publication"
+                title="Journal"
                 options={publications}
                 onChange={onChange}
                 name="publicationList"
-                placeholder="Enter publication(s) name"
+                placeholder="Enter journal name(s)"
                 value={search.publicationList}
               />
             </Grid>

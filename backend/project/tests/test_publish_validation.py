@@ -116,6 +116,29 @@ class TestPublishValidation(unittest.TestCase):
               info={"ProjectName": "", "insertedBy": {}},
               reference={"authors": [{"lastName": "Lovelace"}]}).validate()
 
+    def test_multi_line_text_publishes(self):
+        # Captions pasted from a PDF, and readmes and abstracts typed in a
+        # text area, keep their newlines. Every string pattern used to be
+        # ^(.*)$, and `.` never matches a newline, so these failed with
+        # "/documentation/readme must match pattern" (2026-12, two curators).
+        text = "First line of the caption,\nsecond line.\n\nNew paragraph."
+        document = paper(publishedAbstract=text)
+        document["charts"] = [dict(CHART, caption=text)]
+        document["documentation"] = {"readme": text}
+        document["PIs"] = [{"firstName": "A\nB", "lastName": "C"}]
+        self.accepts(document, "captions, readme and abstract with newlines")
+
+    def test_client_schema_matches_server_schema(self):
+        # The curator checks the record against frontend/public/schema_v1.2.json
+        # before sending it, the server against schema.json. A stale copy let
+        # the two disagree, so they must be identical.
+        client = os.path.join(os.path.dirname(SCHEMA_PATH), os.pardir,
+                              os.pardir, "frontend", "public", "schema_v1.2.json")
+        if not os.path.exists(client):
+            self.skipTest("frontend not checked out next to the backend")
+        with io.open(client, encoding="utf-8") as handle:
+            self.assertEqual(SCHEMA, json.load(handle))
+
     def test_formats_and_structure_still_apply(self):
         self.rejects(paper(year="2023"), "a year that is not a number")
         self.rejects(paper(authors="A B"), "authors that are not a list")

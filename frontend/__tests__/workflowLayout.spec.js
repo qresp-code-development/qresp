@@ -1,4 +1,14 @@
-import { layoutWorkflow, X_GAP } from "../Utils/workflowLayout";
+import {
+  LAYOUT_DEFAULTS,
+  LAYOUT_PREFS_KEY,
+  TB_STEP_GAP,
+  X_GAP,
+  Y_GAP,
+  layoutWorkflow,
+  normalizeLayoutOptions,
+  readLayoutPrefs,
+  saveLayoutPrefs,
+} from "../Utils/workflowLayout";
 
 const column = (positions, id) => Math.round(positions[id].x / X_GAP);
 
@@ -69,5 +79,80 @@ describe("the workflow reads left to right", () => {
   it("is the same picture every time", () => {
     const args = [["d0", "s0", "c0"], [["d0", "s0"], ["s0", "c0"]]];
     expect(layoutWorkflow(...args)).toEqual(layoutWorkflow(...args));
+  });
+});
+
+describe("the curator's layout choice", () => {
+  // A chain of five steps: d0 -> s0 -> s1 -> s2 -> c0.
+  const CHAIN = [
+    ["d0", "s0", "s1", "s2", "c0"],
+    [["d0", "s0"], ["s0", "s1"], ["s1", "s2"], ["s2", "c0"]],
+  ];
+
+  it("changes nothing when left on its defaults", () => {
+    expect(layoutWorkflow(...CHAIN, LAYOUT_DEFAULTS).positions).toEqual(
+      layoutWorkflow(...CHAIN).positions
+    );
+    expect(normalizeLayoutOptions(undefined)).toEqual(LAYOUT_DEFAULTS);
+  });
+
+  it("wraps a long chain onto a new band after the chosen number of columns", () => {
+    const { positions, columns, bands } = layoutWorkflow(...CHAIN, { columns: 2 });
+    expect(columns).toBe(5);
+    expect(bands).toBe(3);
+    // Two steps across, then back to the first column one band lower.
+    expect(positions.d0.x).toBe(0);
+    expect(positions.s0.x).toBe(X_GAP);
+    expect(positions.s1.x).toBe(0);
+    expect(positions.c0.x).toBe(0);
+    expect(positions.s1.y).toBeGreaterThan(positions.d0.y);
+    expect(positions.c0.y).toBeGreaterThan(positions.s1.y);
+    // Same band, same row.
+    expect(positions.s0.y).toBe(positions.d0.y);
+  });
+
+  it("does not wrap when there are fewer steps than columns", () => {
+    const { positions, bands } = layoutWorkflow(...CHAIN, { columns: 8 });
+    expect(bands).toBe(1);
+    expect(positions.c0.x).toBe(4 * X_GAP);
+  });
+
+  it("can read top to bottom instead", () => {
+    const { positions, size } = layoutWorkflow(...CHAIN, { direction: "TB" });
+    expect(positions.d0.y).toBe(0);
+    expect(positions.c0.y).toBe(4 * TB_STEP_GAP);
+    expect(positions.c0.x).toBe(positions.d0.x);
+    expect(size.height).toBe(4 * TB_STEP_GAP);
+    expect(size.width).toBe(0);
+  });
+
+  it("spaces boxes further apart or closer together", () => {
+    const roomy = layoutWorkflow(...CHAIN, { spacing: "roomy" }).positions;
+    const compact = layoutWorkflow(...CHAIN, { spacing: "compact" }).positions;
+    expect(roomy.c0.x).toBeGreaterThan(4 * X_GAP);
+    expect(compact.c0.x).toBeLessThan(4 * X_GAP);
+  });
+
+  it("reports its size, so the drawing can be tall enough", () => {
+    const { size } = layoutWorkflow(["d0", "d1", "d2"], []);
+    expect(size.height).toBe(2 * Y_GAP);
+  });
+
+  it("refuses nonsense rather than drawing it", () => {
+    expect(
+      normalizeLayoutOptions({ columns: "-3", direction: "diagonal", spacing: "huge" })
+    ).toEqual(LAYOUT_DEFAULTS);
+    expect(normalizeLayoutOptions({ columns: 99 }).columns).toBe(8);
+    expect(normalizeLayoutOptions({ columns: "3" }).columns).toBe(3);
+  });
+
+  it("is kept in this browser, never in the record", () => {
+    window.localStorage.removeItem(LAYOUT_PREFS_KEY);
+    expect(readLayoutPrefs()).toEqual(LAYOUT_DEFAULTS);
+    saveLayoutPrefs({ columns: 3, direction: "TB", spacing: "roomy" });
+    expect(readLayoutPrefs()).toEqual({ columns: 3, direction: "TB", spacing: "roomy" });
+    window.localStorage.setItem(LAYOUT_PREFS_KEY, "{not json");
+    expect(readLayoutPrefs()).toEqual(LAYOUT_DEFAULTS);
+    window.localStorage.removeItem(LAYOUT_PREFS_KEY);
   });
 });

@@ -30,6 +30,11 @@ requests_oauthlib
 # library with RS256/JWKS support — never hand-roll token verification.
 PyJWT[crypto]
 lxml
+# Claude on Amazon Bedrock (project/ai_bedrock.py, QRESP_AI_PROVIDER=bedrock).
+# Held below 2.0: 2.0.0 sends API version 2026-10-21, which Bedrock accepts
+# only for Claude 4.7+, and our AWS account can invoke only older models
+# (Opus 4.6) until AWS lifts its new-account gate. Raise when moving to Opus 5.5.
+anthropic[bedrock]>=1,<2
 gunicorn
 uvicorn-worker
 connexion[flask,swagger-ui,uvicorn]>=3.3

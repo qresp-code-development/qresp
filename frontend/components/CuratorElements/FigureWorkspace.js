@@ -45,6 +45,7 @@ import CuratorHelperContext from "../../Context/CuratorHelpers/curatorHelperCont
 import SpotlightContext from "../../Context/Spotlight/spotlightContext";
 import { displayUrl, noteFor } from "../../Utils/externalData";
 import { artifactLabel } from "../../Utils/artifactLabel";
+import { isRepoFilesPath } from "../../Utils/workTypes";
 import {
   independentIntent,
   rowScopedIntent,
@@ -1549,7 +1550,7 @@ const FigureWorkspace = () => {
                 onKeyDown={(event) => branchKeys(event, "rcc")}
                 onClick={() => openBranch("rcc")}
               >
-                From RCC ▸
+                {isRepoFilesPath(fileServerPath) ? "From the repository ▸" : "From RCC ▸"}
               </MenuItem>,
               // A greyed row with no explanation is a dead end. One line,
               // and only where it applies.

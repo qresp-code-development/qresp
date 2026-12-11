@@ -131,6 +131,18 @@ class MatchTest(unittest.TestCase):
         self.assertNotIn("c5", matches)
 
 
+    def test_a_preview_image_matches_by_its_folder(self):
+        # charts/Figure2/preview.png: the file name says nothing, the folder
+        # is named after the graphic the LaTeX source includes.
+        _main, figures = L.extract_figures(TEXTS)
+        charts = [{"id": "c0", "imageFile": "/charts/Figure2/preview.png", "number": ""},
+                  {"id": "c1", "imageFile": "/charts/unrelated/preview.png", "number": ""}]
+        matches = {m["id"]: m for m in L.match_captions(figures, charts)}
+        self.assertEqual("folder", matches["c0"]["how"])
+        self.assertEqual("2", matches["c0"]["number"])
+        self.assertNotIn("c1", matches)
+
+
 class ReadSourceTest(unittest.TestCase):
     def test_zip_reads_only_tex(self):
         texts = L.read_source("paper.zip", zipped(TEXTS))

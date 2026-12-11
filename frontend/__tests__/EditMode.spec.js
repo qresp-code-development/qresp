@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 jest.mock("axios");
@@ -115,7 +115,7 @@ describe("EditModeController", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/FORMS/)).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /save changes/i })
+      screen.queryAllByRole("button", { name: /save & publish changes/i })[0] || null
     ).not.toBeInTheDocument();
     expect(setAll).not.toHaveBeenCalled();
   });
@@ -134,7 +134,7 @@ describe("EditModeController", () => {
     renderController({ setAll });
     expect(await screen.findByText("FORMS edit")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /save changes/i })
+      screen.getAllByRole("button", { name: /save & publish changes/i })[0]
     ).toBeInTheDocument();
     expect(setAll).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -152,7 +152,7 @@ describe("EditModeController", () => {
     const user = userEvent.setup();
     renderController({ metadata });
     await user.click(
-      await screen.findByRole("button", { name: /save changes/i })
+      (await screen.findAllByRole("button", { name: /save & publish changes/i }))[0]
     );
     expect(axios.put).toHaveBeenCalledWith(
       "/api/paper/abc123",
@@ -165,6 +165,37 @@ describe("EditModeController", () => {
     );
     expect(push).toHaveBeenCalledWith(
       "/paperdetails/abc123?server=https%3A%2F%2Flocalhost%3A8443"
+    );
+  });
+
+  it("offers Save & publish changes at the top AND the bottom, sharing one save", async () => {
+    mockPermissionAndRaw({ canEdit: true });
+    let finish;
+    axios.put.mockImplementation(
+      () => new Promise((resolve) => {
+        finish = () => resolve({ data: { id: "abc123", success: true } });
+      })
+    );
+    const metadata = convertReqSchematoState(paperDoc);
+    const user = userEvent.setup();
+    renderController({ metadata });
+    const buttons = await screen.findAllByRole("button", { name: /save & publish changes/i });
+    expect(buttons).toHaveLength(2);
+    expect(screen.getByTestId("save-changes-top")).toBeInTheDocument();
+    expect(screen.getByTestId("save-changes-bottom")).toBeInTheDocument();
+    // The bottom one saves, and while it is saving neither can save again:
+    // both are disabled (user-event rightly refuses to click them), and even a
+    // click that got through would be ignored by the in-flight guard.
+    await user.click(buttons[1]);
+    expect(buttons[0]).toBeDisabled();
+    expect(buttons[1]).toBeDisabled();
+    fireEvent.click(buttons[0]);
+    expect(axios.put).toHaveBeenCalledTimes(1);
+    finish();
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(
+        "/paperdetails/abc123?server=https%3A%2F%2Flocalhost%3A8443"
+      )
     );
   });
 
@@ -194,7 +225,7 @@ describe("EditModeController", () => {
     const user = userEvent.setup();
     renderController({ metadata });
     await user.click(
-      await screen.findByRole("button", { name: /save changes/i })
+      (await screen.findAllByRole("button", { name: /save & publish changes/i }))[0]
     );
     // The edit payload must not carry is_active (only /active toggles it).
     const putPayload = axios.put.mock.calls[0][1];
@@ -214,7 +245,7 @@ describe("EditModeController", () => {
     const user = userEvent.setup();
     renderController({ metadata });
     await user.click(
-      await screen.findByRole("button", { name: /save changes/i })
+      (await screen.findAllByRole("button", { name: /save & publish changes/i }))[0]
     );
     expect(setAlert).toHaveBeenCalledWith(
       "Error !",

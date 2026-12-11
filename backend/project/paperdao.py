@@ -17,6 +17,20 @@ def publication_line(reference):
     return line
 
 
+def curated_at_of(paper):
+    """ When a record was curated into Qresp, as an ISO 8601 UTC string.
+
+    Read from the record's ObjectId, whose first four bytes are its creation
+    time: every record has one (legacy records included, so none needs a
+    migration), and an edit keeps it, so this is the first publication.
+    "" if the id is not an ObjectId.
+    """
+    try:
+        return paper.id.generation_time.isoformat()
+    except Exception:
+        return ""
+
+
 class PaperDAO(MongoDBConnection, WorkflowObject):
     """
     Class providing data access objects
@@ -252,6 +266,7 @@ class PaperDAO(MongoDBConnection, WorkflowObject):
             search.is_private = getattr(paper, 'is_private', None) is True
             search.work_type = work_type_of(paper)
             search.my_role = self.__myRole(paper, email)
+            search.curated_at = curated_at_of(paper)
             filteredSearchobjects.append(search.__dict__)
         return filteredSearchobjects
 

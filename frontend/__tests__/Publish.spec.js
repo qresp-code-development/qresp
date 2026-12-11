@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axios from "axios";
 
@@ -157,6 +157,66 @@ describe("Publish", () => {
     expect(axios.post).not.toHaveBeenCalled();
   });
 
+  it("publishes once however many times the button is clicked", async () => {
+    let finish;
+    axios.post.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    renderPublish();
+    // fireEvent, not userEvent: a disabled MUI button has pointer-events:
+    // none, which userEvent refuses to click through.
+    const button = screen.getByRole("button", { name: /^publish$/i });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(axios.post).toHaveBeenCalledTimes(1));
+    finish({ data: { id: "abc123" } });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^published$/i })).toBeDisabled()
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^published$/i }));
+    expect(axios.post).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("link", { name: /view the published record/i }).getAttribute("href")
+    ).toMatch(/^\/paperdetails\/abc123\?server=/);
+  });
+
+  it("saves the draft automatically before publishing, without asking", async () => {
+    const order = [];
+    const saveDraftToServer = jest.fn(() => { order.push("save"); return Promise.resolve("draft1"); });
+    axios.post.mockImplementationOnce(() => { order.push("publish"); return Promise.resolve({ data: { id: "x" } }); });
+    const setAlert = renderWithDraft(saveDraftToServer);
+    await userEvent.setup().click(screen.getByRole("button", { name: /^publish$/i }));
+    await waitFor(() => expect(axios.post).toHaveBeenCalledTimes(1));
+    expect(order).toEqual(["save", "publish"]);
+    expect(axios.post.mock.calls[0][0]).toMatch(/\/api\/publish$/);
+    await waitFor(() => expect(setAlert).toHaveBeenCalledWith("Success", expect.anything(), expect.anything()));
+    expect(setAlert.mock.calls.map((call) => call[0])).not.toContain("Draft saved");
+  });
+
+  it("still publishes when the automatic draft save fails", async () => {
+    const saveDraftToServer = jest.fn(() => Promise.reject(new Error("offline")));
+    renderWithDraft(saveDraftToServer);
+    await userEvent.setup().click(screen.getByRole("button", { name: /^publish$/i }));
+    await waitFor(() => expect(axios.post).toHaveBeenCalledTimes(1));
+  });
+
+  it("names the section a server format error is in", async () => {
+    axios.post.mockRejectedValueOnce({
+      response: { status: 400, data: { msg: "'a b' does not match '^x$' Failed validating 'pattern' in schema['properties']['documentation'] On instance['documentation']['readme']: 'a b'" } },
+    });
+    const user = userEvent.setup();
+    const { setAlert } = renderPublish();
+    await user.click(screen.getByRole("button", { name: /^publish$/i }));
+    await waitFor(() =>
+      expect(setAlert).toHaveBeenCalledWith("Your record was not published", expect.anything(), null)
+    );
+    const [, message] = setAlert.mock.calls[0];
+    const { container } = render(message);
+    expect(container.textContent).toMatch(/Documentation/);
+    expect(container.textContent).toMatch(/Description contains text in a format/);
+    // Nothing went out, so Publish works again.
+    expect(screen.getByRole("button", { name: /^publish$/i })).not.toBeDisabled();
+  });
+
   it("extracts useful publish errors from current and legacy backend shapes", () => {
     expect(
       getPublishErrorMessage({ response: { data: { msg: "schema failed" } } })
@@ -227,6 +287,15 @@ describe("the client-side publishing check", () => {
     await user.click(screen.getByRole("button", { name: /^publish$/i }));
     await waitFor(() => expect(axios.post).toHaveBeenCalled());
     expect(axios.post.mock.calls[0][1].reference.title).toBe("Typed, not saved");
+  });
+
+  it("accepts captions, readmes and abstracts with line breaks", () => {
+    const check = publishSchemaValidator();
+    const doc = JSON.parse(JSON.stringify(paperDoc));
+    doc.documentation = { readme: "line one\nline two" };
+    doc.reference.publishedAbstract = "para one\n\npara two";
+    if (doc.charts && doc.charts[0]) doc.charts[0].caption = "wave-\nfunction cutoff";
+    expect(check(doc)).toBe(true);
   });
 
   it("strips only anchors, never a property named id", () => {

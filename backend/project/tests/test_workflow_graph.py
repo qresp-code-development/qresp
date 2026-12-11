@@ -548,5 +548,30 @@ class LinksToTest(unittest.TestCase):
             validate_workflow(paper([self.arrow("s0", "s9")]))
 
 
+class TestBoxPositions(unittest.TestCase):
+    """Where the curator left each box is saved with the workflow."""
+
+    def with_positions(self, positions):
+        data = paper([edge("s0", "c0", GENERATES)])
+        data["workflow"]["positions"] = positions
+        return data
+
+    def test_saved_positions_are_accepted_and_kept(self):
+        data = self.with_positions({"s0": {"x": -120, "y": 40}, "c0": {"x": 80.5, "y": 0}})
+        validate_workflow(data)
+        self.assertEqual(data["workflow"]["positions"]["s0"], {"x": -120, "y": 40})
+
+    def test_no_positions_and_a_stale_id_are_fine(self):
+        validate_workflow(self.with_positions(None))
+        validate_workflow(self.with_positions({}))
+        validate_workflow(self.with_positions({"c9": {"x": 1, "y": 2}}))
+
+    def test_a_position_that_is_not_a_pair_of_numbers(self):
+        for bad in ([], {"c0": [1, 2]}, {"c0": {"x": "1", "y": 2}},
+                    {"c0": {"x": 1}}, {"c0": {"x": True, "y": 2}}):
+            with self.assertRaises(WorkflowError, msg=repr(bad)):
+                validate_workflow(self.with_positions(bad))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -49,3 +49,7 @@ CLAUDE.md
 .env.*
 # ...but the example template (no real secrets) should be committed
 !.env.*.example
+
+docs/claude-api-setup.md
+docs/claude-api-setup.pdf
+docs/presentations/

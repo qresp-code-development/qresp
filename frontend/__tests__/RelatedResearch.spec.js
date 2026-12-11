@@ -132,7 +132,7 @@ describe("RelatedResearch", () => {
     expect(text).not.toMatch(/AI recommendations/i);
     expect(text).not.toMatch(/generative/i);
     expect(text).not.toMatch(/language model/i);
-    expect(text).not.toMatch(/\bGemini\b/i);
+    expect(text).not.toMatch(/\b(Gemini|Claude)\b/i);
   });
 
   it("asks the backend for the record's related research", async () => {

@@ -20,12 +20,19 @@
 #   REMOVED (direct mongoengine 0.29.3); unused deps pruned (81 -> 65 pins).
 #   NOTE (Linux/Docker): generated on Windows, so the linux-only uvloop extra of
 #   uvicorn[standard] is absent -- uvicorn falls back to asyncio; harmless.
+#   2026-12-04: added anthropic[bedrock] (Claude on Amazon Bedrock, project/ai_bedrock.py) and its
+#   new dependencies, versions taken from the python:3.11-slim dev image; all other pins unchanged.
+#   uvloop deliberately still absent (segfaults on this host's Linux 4.15 kernel).
 # See docs/archive/modernization/full-stack-modernization-report.md.
 a2wsgi==1.10.10
+annotated-types==0.8.0
+anthropic==1.17.0
 anyio==4.14.1
 asgiref==3.11.1
 attrs==26.1.0
 blinker==1.9.0
+boto3==1.44.19
+botocore==1.44.19
 cachelib==0.14.0
 certifi==2026.6.17
 cffi==2.1.0
@@ -38,6 +45,7 @@ coverage==7.15.0
 cryptography==49.0.0
 distlib==0.4.3
 dnspython==2.8.0
+docstring_parser==0.18.0
 filelock==3.29.4
 Flask==3.1.3
 flask-cors==6.0.5
@@ -45,13 +53,17 @@ Flask-Session==0.8.0
 gunicorn==26.0.0
 h11==0.16.0
 httpcore==1.0.9
+httpcore2==2.18.0
 httptools==0.8.0
 httpx==0.28.1
+httpx2==2.18.0
 identify==2.6.19
 idna==3.18
 inflection==0.5.1
 itsdangerous==2.2.0
 Jinja2==3.1.6
+jiter==0.19.0
+jmespath==1.1.0
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
 lxml==6.1.1
@@ -62,12 +74,16 @@ msgspec==0.21.1
 nodeenv==1.10.0
 nose2==0.16.0
 oauthlib==3.3.1
+opentelemetry-api==1.46.0
 packaging==26.2
 platformdirs==4.10.0
 pre_commit==4.6.0
 pycparser==3.0
+pydantic==2.14.4
+pydantic_core==2.50.5
 PyJWT==2.13.0
 pymongo==4.17.0
+python-dateutil==2.9.0.post0
 python-discovery==1.4.2
 python-dotenv==1.2.2
 python-multipart==0.0.32
@@ -77,10 +93,15 @@ referencing==0.37.0
 requests==2.34.2
 requests-oauthlib==2.0.0
 rpds-py==2026.6.3
+s3transfer==0.19.3
 sentinels==1.1.1
+six==1.17.0
+sniffio==1.3.1
 starlette==1.3.1
 swagger_ui_bundle==1.1.0
+truststore==0.10.5
 typing_extensions==4.16.0
+typing-inspection==0.4.5
 urllib3==2.7.0
 uvicorn==0.49.0
 uvicorn-worker==0.4.0

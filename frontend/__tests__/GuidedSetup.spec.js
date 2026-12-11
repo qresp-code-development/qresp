@@ -395,7 +395,7 @@ describe("GuidedSetup AI assistant", () => {
     renderSetup({ state, auth });
     await user.click(screen.getByRole("checkbox", { name: /send the paper's title/i }));
     await user.click(screen.getByRole("button", { name: /^suggest keywords$/i }));
-    expect(await screen.findByText(/QRESP_GEMINI_ENABLED/)).toBeInTheDocument();
+    expect(await screen.findByText(/QRESP_AI_ENABLED/)).toBeInTheDocument();
   });
 
   it("shows the provider's own reason when Gemini is busy or rate limited", async () => {

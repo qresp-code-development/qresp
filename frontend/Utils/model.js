@@ -1,5 +1,5 @@
 import { getServer, namesUtil, referenceUtil } from "./utils";
-import { fromStoredEdge, toStoredEdge } from "./workflowGraph";
+import { cleanPositions, fromStoredEdge, toStoredEdge } from "./workflowGraph";
 import { workTypeOf } from "./workTypes";
 
 const convertStateToViewSchema = (state, serverInformation) => {
@@ -170,6 +170,11 @@ const convertReqSchematoState = (req) => {
       // Reads BOTH shapes. Reading only the array form is what would turn a
       // typed edge into two undefineds on the way back in.
       edges: (workflow.edges || []).map(fromStoredEdge),
+      // Where the curator left each box (absent on older records, which
+      // are drawn with the automatic layout).
+      ...(Object.keys(cleanPositions(workflow.positions)).length
+        ? { positions: cleanPositions(workflow.positions) }
+        : {}),
     },
     license: req.license || "",
     workType: workTypeOf(req.work_type),

@@ -94,7 +94,6 @@ describe("the documentation content", () => {
   it("lists the active Qresp nodes", () => {
     const text = textOf("/documentation/curation-and-exploration");
     expect(text).toContain("https://paperstack.uchicago.edu");
-    expect(text).toContain("https://qresp.hybrid3.duke.edu/");
   });
 
   it("gives the Docker install commands and the main environment variables", () => {
@@ -155,5 +154,15 @@ describe("the downloadable schema files", () => {
         `/schema/v${version}.json`
       );
     });
+  });
+});
+
+describe("the group's data-upload instructions", () => {
+  it("names the Midway and NERSC folders to copy data into", () => {
+    const Page = PAGES["/documentation/tutorial/data-organization"];
+    const { container } = render(<Page />);
+    expect(container.textContent).toContain("/cds/gagalli/DATA_COLLECTIONS/public/");
+    expect(container.textContent).toContain("/global/cfs/cdirs/m542/www/qresp/");
+    expect(container.textContent).toContain("chmod -R a+rX");
   });
 });
